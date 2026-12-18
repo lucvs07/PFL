@@ -6,9 +6,10 @@ export type PlayRequest =
   | { kind: 'package'; turnId: number; package: PackageId }
   | { kind: 'card'; turnId: number; cardId: string }
   | { kind: 'conversion'; turnId: number; choice: 'PAT' | 'TWO' }
+  | { kind: 'timeout'; turnId: number }
   | { kind: 'depth'; turnId: number; depth: Team['depth']; keepOnField: number[] };
 
-export type PlayEvent = 'play:formation' | 'play:package' | 'play:card' | 'play:conversion' | 'team:depth';
+export type PlayEvent = 'play:formation' | 'play:package' | 'play:card' | 'play:conversion' | 'play:timeout' | 'team:depth';
 
 const MAX_CARD_ID_LENGTH = 64;
 
@@ -41,6 +42,8 @@ export function parsePlay(event: PlayEvent, payload: unknown): PlayRequest | nul
       const c = payload.choice;
       return c === 'PAT' || c === 'TWO' ? { kind: 'conversion', turnId, choice: c } : null;
     }
+    case 'play:timeout':
+      return { kind: 'timeout', turnId };
     case 'team:depth': {
       const { depth, keepOnField } = payload;
       if (!isRecord(depth) || !Object.keys(depth).every((k) => DEPTH_KEYS.has(k) && isIdList(depth[k]))) return null;
@@ -62,6 +65,8 @@ export function toAction(team: TeamKey, req: PlayRequest): Action {
       return { type: 'CARD', team, cardId: req.cardId };
     case 'conversion':
       return { type: 'CONVERSION', team, choice: req.choice };
+    case 'timeout':
+      return { type: 'USE_TIMEOUT', team };
     case 'depth':
       return { type: 'SET_DEPTH', team, depth: req.depth, keepOnField: req.keepOnField };
   }

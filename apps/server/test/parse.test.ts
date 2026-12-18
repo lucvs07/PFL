@@ -7,6 +7,7 @@ describe('parsePlay', () => {
     expect(parsePlay('play:package', { turnId: 3, package: 'DIME' })).toEqual({ kind: 'package', turnId: 3, package: 'DIME' });
     expect(parsePlay('play:card', { turnId: 3, cardId: 'basic_run' })).toEqual({ kind: 'card', turnId: 3, cardId: 'basic_run' });
     expect(parsePlay('play:conversion', { turnId: 3, choice: 'TWO' })).toEqual({ kind: 'conversion', turnId: 3, choice: 'TWO' });
+    expect(parsePlay('play:timeout', { turnId: 3 })).toEqual({ kind: 'timeout', turnId: 3 });
     expect(parsePlay('team:depth', { turnId: 3, depth: { QB: [1] }, keepOnField: [] })).toEqual({
       kind: 'depth', turnId: 3, depth: { QB: [1] }, keepOnField: [],
     });
@@ -27,6 +28,9 @@ describe('parsePlay', () => {
       ['play:card', { turnId: 3, cardId: 42 }],
       ['play:card', { turnId: 3, cardId: 'x'.repeat(65) }],
       ['play:conversion', { turnId: 3, choice: 'THREE' }],
+      ['play:timeout', null],
+      ['play:timeout', {}],
+      ['play:timeout', { turnId: '3' }],
       ['team:depth', { turnId: 3, depth: [], keepOnField: [] }],
       ['team:depth', { turnId: 3, depth: { QB: [1] } }],
       ['team:depth', { turnId: 3, depth: null, keepOnField: [] }],
@@ -66,5 +70,9 @@ describe('toAction', () => {
     expect(toAction('B', { kind: 'depth', turnId: 1, depth: { QB: [1] }, keepOnField: [2] })).toEqual({
       type: 'SET_DEPTH', team: 'B', depth: { QB: [1] }, keepOnField: [2],
     });
+  });
+
+  it('timeout do técnico vira USE_TIMEOUT do time do socket', () => {
+    expect(toAction('B', { kind: 'timeout', turnId: 3 })).toEqual({ type: 'USE_TIMEOUT', team: 'B' });
   });
 });

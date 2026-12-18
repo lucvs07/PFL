@@ -439,6 +439,64 @@ describe('ajustes da revisão do Plano 3', () => {
     room.close();
   });
 
+  it('preserva captains válidos enviados via submitTeam até a MatchSession (PlayerView) e o ReplayData, descartando lixo', () => {
+    const { room, rec } = makeRoom({ resultAnimationMs: 0 });
+    room.claimSeat();
+    room.claimSeat();
+    room.connect('A', 'conn-a');
+    room.connect('B', 'conn-b');
+    const teamA = {
+      ...electricTeam('Raio'),
+      captains: {
+        offense: { species: 63, xFactor: 'TELEPATHIC_POCKET' as const, extra: 'lixo' },
+        defense: { species: 95, xFactor: 'INTIMIDATE_RUSH' as const },
+        junk: 123,
+      },
+    };
+    const teamB = {
+      ...electricTeam('Trovão'),
+      captains: {
+        defense: { species: 66, xFactor: 'ENFORCER_STOMP' as const },
+      },
+    };
+    room.submitTeam('A', encodeTeam(teamA));
+    room.submitTeam('B', encodeTeam(teamB));
+    room.setReady('A', true);
+    room.setReady('B', true);
+
+    expect(room.session!.state.teams.A.team.captains).toEqual({
+      offense: { species: 63, xFactor: 'TELEPATHIC_POCKET' },
+      defense: { species: 95, xFactor: 'INTIMIDATE_RUSH' },
+    });
+    expect(room.session!.state.teams.B.team.captains).toEqual({
+      defense: { species: 66, xFactor: 'ENFORCER_STOMP' },
+    });
+
+    const phaseA = rec.last('A', 'match:phase')!;
+    expect(phaseA.view.rhythm.captains).toEqual({
+      A: {
+        offense: { species: 63, xFactor: 'TELEPATHIC_POCKET', progress: 0, inZone: false },
+        defense: { species: 95, xFactor: 'INTIMIDATE_RUSH', progress: 0, inZone: false },
+      },
+      B: {
+        offense: null,
+        defense: { species: 66, xFactor: 'ENFORCER_STOMP', progress: 0, inZone: false },
+      },
+    });
+
+    for (let i = 0; i < 10_000 && room.status === 'IN_MATCH'; i++) vi.advanceTimersToNextTimer();
+    expect(room.status).toBe('FINISHED');
+    const end = rec.last('A', 'match:end')!;
+    expect(end.replay.teams.A.captains).toEqual({
+      offense: { species: 63, xFactor: 'TELEPATHIC_POCKET' },
+      defense: { species: 95, xFactor: 'INTIMIDATE_RUSH' },
+    });
+    expect(end.replay.teams.B.captains).toEqual({
+      defense: { species: 66, xFactor: 'ENFORCER_STOMP' },
+    });
+    room.close();
+  });
+
   it('leave(): sala de lobby que fica vazia fecha na hora', () => {
     const { room, closedCount } = makeRoom();
     room.claimSeat();

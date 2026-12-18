@@ -11,6 +11,8 @@ export const PHASE_SECONDS: Record<Exclude<Phase, 'MATCH_END'>, number> = {
   CONVERSION: 8,
 };
 export const RESULT_ANIMATION_MS = 4500; // folga antes do próximo timer após match:result
+/** Pulse (ritmo): quanto o PLAYCALL do jogador pressionado encurta, em segundos. */
+export const PULSE_PLAYCALL_CUT_SECONDS = 2;
 export const RECONNECT_GRACE_MS = 60_000;
 export const BOTH_DISCONNECTED_CLOSE_MS = 5 * 60_000;
 
@@ -103,6 +105,7 @@ export interface ClientToServerEvents {
   'play:package': (p: { turnId: number; package: PackageId }) => void;
   'play:card': (p: { turnId: number; cardId: string }) => void;
   'play:conversion': (p: { turnId: number; choice: 'PAT' | 'TWO' }) => void;
+  'play:timeout': (p: { turnId: number }) => void;
   'team:depth': (p: { turnId: number; depth: Team['depth']; keepOnField: number[] }) => void;
   'match:resync': () => void;
 }

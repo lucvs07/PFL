@@ -217,6 +217,7 @@ export async function createPflServer(options: PflServerOptions = {}): Promise<P
     socket.on('play:package', guard((payload: unknown) => play('play:package', payload)));
     socket.on('play:card', guard((payload: unknown) => play('play:card', payload)));
     socket.on('play:conversion', guard((payload: unknown) => play('play:conversion', payload)));
+    socket.on('play:timeout', guard((payload: unknown) => play('play:timeout', payload)));
     socket.on('team:depth', guard((payload: unknown) => play('team:depth', payload)));
     socket.on(
       'match:resync',
