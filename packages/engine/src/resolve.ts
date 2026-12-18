@@ -1,4 +1,5 @@
-import type { Card, DefenseCategory, Lineup, OffenseCategory, PlayKind, PlayOutcome, PokemonType, Position, ReadResult, StatKey } from './model';
+import type { Card, DefenseCategory, Lineup, OffenseCategory, PlayKind, PlayOutcome, PokemonType, Position, ReadResult, StatKey, XFactorId } from './model';
+import { NEUTRAL_MODIFIERS, RHYTHM_TUNING as T, type PlayModifiers } from './xfactors';
 import { getSpecies } from './species';
 import { slotsOf } from './formations';
 import { effectiveness, typeModifier } from './typechart';
@@ -87,6 +88,8 @@ export interface PlayInput {
   offFatigue: Record<number, number>;
   defFatigue: Record<number, number>;
   rng: number;
+  /** Pulse nível 2 e perks (ritmo). Ausente = comportamento anterior ao ritmo. */
+  modifiers?: PlayModifiers;
 }
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
@@ -141,7 +144,7 @@ export function resolvePlay(input: PlayInput): { outcome: PlayOutcome; rng: numb
   const category = input.offCard.category as OffenseCategory;
   const matchup = MATCHUPS[category];
   const profile = OFFENSE_PROFILES[category];
-  const read = readResult(input.defCard.category as DefenseCategory, category);
+  const mods = input.modifiers ?? NEUTRAL_MODIFIERS;
 
   // Sempre 5 sorteios, na mesma ordem, para manter o determinismo: sack, turnover, incompleto, big play, variância.
   let rng = input.rng;
@@ -157,41 +160,84 @@ export function resolvePlay(input: PlayInput): { outcome: PlayOutcome; rng: numb
   const off = scoreSide(input.offLineup, matchup.off, input.offFatigue, preferOff);
   const def = scoreSide(input.defLineup, matchup.def, input.defFatigue, preferDef);
 
-  const statFactor = clamp(off.score / def.score, 0.6, 1.4);
-  const offTypeMult = typeMult(input.offCard.element, def.actors, off.actors);
-  const defTypeMult = typeMult(input.defCard.element, off.actors, def.actors);
-  const edge = (statFactor * offTypeMult) / defTypeMult;
-  const riskMult = read === 'RIGHT' ? 2 : 1;
-  const base = input.offCard.baseYards ?? profile.baseYards;
-  const variance = 1 + profile.variance * (u[4] * 2 - 1);
-
   let offActors = off.actors;
   let defActors = def.actors;
-  const make = (kind: PlayKind, yards: number, bigPlay = false): PlayOutcome =>
-    ({
-      kind, yards, bigPlay, read, offActors, defActors, offTypeMult, defTypeMult,
-      readFactor: READ_YARDS[read], statFactor, varianceFactor: variance,
-    });
-
+  let pressureRatio = 1;
   if (matchup.protection) {
     const ol = scoreSide(input.offLineup, [PROTECTION_OFF], input.offFatigue, preferOff);
     const dl = scoreSide(input.defLineup, [PROTECTION_DEF], input.defFatigue, preferDef);
     offActors = unique([...offActors, ...ol.actors]);
     defActors = unique([...defActors, ...dl.actors]);
-    const pressure = clamp(dl.score / ol.score, 0.5, 2);
-    if (u[0] < profile.risk.sack * riskMult * pressure) {
+    pressureRatio = dl.score / ol.score;
+  }
+
+  // Perks: só valem se o capitão em zona é ator da jogada; se os dois lados valem, anulam-se (clash).
+  const perkOff = mods.perks.offense && offActors.includes(mods.perks.offense.species) ? mods.perks.offense.xFactor : undefined;
+  const perkDef = mods.perks.defense && defActors.includes(mods.perks.defense.species) ? mods.perks.defense.xFactor : undefined;
+  const clash = perkOff !== undefined && perkDef !== undefined;
+  const offPerk: XFactorId | undefined = clash ? undefined : perkOff;
+  const defPerk: XFactorId | undefined = clash ? undefined : perkDef;
+
+  const rawRead = readResult(input.defCard.category as DefenseCategory, category);
+  const read: ReadResult = offPerk === 'TELEPATHIC_POCKET' && rawRead === 'RIGHT' ? 'NEUTRAL' : rawRead;
+  const isRun = category === 'RUN_INSIDE' || category === 'RUN_OUTSIDE';
+  const isPass = matchup.protection || category === 'SCREEN';
+  const vsMan = input.defCard.category === 'MAN';
+
+  const statFactor = clamp(off.score / def.score, 0.6, 1.4);
+  const offTypeMult = typeMult(input.offCard.element, def.actors, off.actors);
+  const defTypeMult = typeMult(input.defCard.element, off.actors, def.actors);
+  let edge = (statFactor * offTypeMult) / defTypeMult;
+  if (isRun && mods.pressed === 'offense') edge *= T.pressureEdge;
+  if (isRun && mods.pressed === 'defense') edge /= T.pressureEdge;
+  if (offPerk === 'SLIPSTREAM_SEPARATION' && isPass && vsMan) edge *= T.slipstreamEdge;
+  if (defPerk === 'PREDATOR_HAWK' && (category === 'DEEP_PASS' || category === 'PLAY_ACTION')) edge /= T.predatorEdge;
+
+  const riskMult = read === 'RIGHT' ? 2 : 1;
+  const base = input.offCard.baseYards ?? profile.baseYards;
+  const variance = 1 + profile.variance * (u[4] * 2 - 1);
+
+  const perks = {
+    ...(perkOff ? { offense: perkOff } : {}),
+    ...(perkDef ? { defense: perkDef } : {}),
+    ...(clash ? { clash: true } : {}),
+  };
+  const make = (kind: PlayKind, yards: number, bigPlay = false): PlayOutcome => ({
+    kind, yards, bigPlay, read, offActors, defActors, offTypeMult, defTypeMult,
+    readFactor: READ_YARDS[read], statFactor, varianceFactor: variance,
+    ...(perkOff || perkDef ? { perks } : {}),
+  });
+
+  let pressure = 1;
+  if (matchup.protection) {
+    let ratio = pressureRatio;
+    if (mods.pressed === 'offense') ratio /= T.pressureEdge;
+    if (mods.pressed === 'defense') ratio *= T.pressureEdge;
+    if (defPerk === 'INTIMIDATE_RUSH') ratio *= T.intimidatePressure;
+    pressure = clamp(ratio, 0.5, 2);
+    const blocked = offPerk === 'IMMOVABLE_WALL' && input.defCard.category === 'BLITZ';
+    const sackRisk = blocked ? 0 : profile.risk.sack * riskMult * pressure;
+    if (u[0] < sackRisk) {
       return { outcome: make('SACK', -(4 + Math.floor(u[4] * 5))), rng };
     }
   }
 
-  const isPass = matchup.protection || category === 'SCREEN';
-  const rawYards = Math.round(base * READ_YARDS[read] * edge * variance) - (read === 'RIGHT' ? STUFF_PENALTY : 0);
+  const stuff = read === 'RIGHT' && offPerk !== 'OVERDRIVE_BREAKTHROUGH' ? STUFF_PENALTY : 0;
+  let rawYards = Math.round(base * READ_YARDS[read] * edge * variance) - stuff;
+  if (offPerk === 'OVERDRIVE_BREAKTHROUGH' && isRun) rawYards = Math.max(T.overdriveMinYards, rawYards);
 
-  const turnoverRisk = ((isPass ? profile.risk.interception : profile.risk.fumble) * riskMult) / edge;
+  let turnoverRisk = ((isPass ? profile.risk.interception : profile.risk.fumble) * riskMult) / edge;
+  if (defPerk === 'ISLAND_LOCKDOWN' && isPass) turnoverRisk *= T.islandRisk;
+  if (defPerk === 'ENFORCER_STOMP' && !isPass) turnoverRisk *= T.enforcerFumble;
   if (u[1] < turnoverRisk) {
     return { outcome: isPass ? make('INTERCEPTION', base) : make('FUMBLE', Math.max(0, rawYards)), rng };
   }
-  if (isPass && u[2] < clamp((profile.risk.incompletion * READ_INCOMPLETION[read]) / edge, 0, 0.9)) {
+
+  let incompletion = profile.risk.incompletion * READ_INCOMPLETION[read];
+  if (offPerk === 'SLIPSTREAM_SEPARATION' && vsMan) incompletion *= T.slipstreamIncompletion;
+  if (defPerk === 'ISLAND_LOCKDOWN') incompletion *= T.islandRisk;
+  if (matchup.protection && mods.pressed === 'offense' && pressure > 1) incompletion *= T.pressureIncompletion;
+  if (isPass && u[2] < clamp(incompletion / edge, 0, 0.9)) {
     return { outcome: make('INCOMPLETE', 0), rng };
   }
   if (u[3] < profile.risk.bigPlay * READ_BIG_PLAY[read] * edge) {
