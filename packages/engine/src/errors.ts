@@ -9,7 +9,9 @@ export type EngineErrorCode =
   | 'UNKNOWN_PACKAGE'
   | 'INVALID_CHOICE'
   | 'INVALID_DEPTH'
-  | 'DEPTH_LOCKED';
+  | 'DEPTH_LOCKED'
+  | 'TIMEOUT_NOT_ALLOWED'
+  | 'NO_TIMEOUTS_LEFT';
 
 export class EngineError extends Error {
   readonly code: EngineErrorCode;

@@ -1,8 +1,8 @@
 import {
-  EngineError, actingTeams, createMatch, playerView, step,
+  EngineError, actingTeams, createMatch, playerView, pulseTier, step,
   type Action, type GameEvent, type MatchState, type StepResult, type Team, type TeamKey,
 } from '@pfl/engine';
-import { computeStats, type EndMessage, type ErrorCode } from '@pfl/protocol';
+import { PULSE_PLAYCALL_CUT_SECONDS, computeStats, type EndMessage, type ErrorCode } from '@pfl/protocol';
 import type { Send } from './outgoing';
 import { toAction, type PlayRequest } from './parse';
 import type { Scheduler, TimedPhase, Timings } from './timings';
@@ -42,6 +42,9 @@ export class MatchSession {
   /** deadline efetivo: o cheio, ou o início da etapa se todos que faltam agir estão ausentes */
   private deadlineAt = 0;
   private cancelTimer: (() => void) | null = null;
+  /** timer do prazo curto do jogador pressionado pelo pulse (só no PLAYCALL) */
+  private cancelPressed: (() => void) | null = null;
+  private readonly pulseCutMs = PULSE_PLAYCALL_CUT_SECONDS * 1000;
   /** TIMEOUTs recusados seguidos na etapa atual */
   private timeoutFailures = 0;
   private pausedOffsets: { start: number; full: number } | null = null;
@@ -103,7 +106,7 @@ export class MatchSession {
     const s = this.current;
     this.deps.send(key, {
       event: 'match:phase',
-      payload: { turnId: s.turnId, phase: s.phase, deadline: this.deadlineAt, view: playerView(s, key) },
+      payload: { turnId: s.turnId, phase: s.phase, deadline: this.deadlineFor(key), view: playerView(s, key) },
     });
   }
 
@@ -182,6 +185,12 @@ export class MatchSession {
       if (from) this.sendCurrent(from);
       return;
     }
+    if (action.type === 'USE_TIMEOUT') {
+      // o estado muda (momentum, timeouts, zona), mas a etapa, o turno e os timers não
+      for (const k of KEYS) this.deps.send(k, { event: 'match:reveal', payload: { turnId: prev.turnId, events } });
+      for (const k of KEYS) this.sendCurrent(k);
+      return;
+    }
     if (s.phase === 'MATCH_END') {
       this.clearTimer();
       this.sendResult(prev.turnId, events);
@@ -220,6 +229,24 @@ export class MatchSession {
     for (const k of KEYS) this.sendCurrent(k);
   }
 
+  /** Jogador sob pulse (nível ≥ 1) no PLAYCALL; null nas outras etapas ou com o ritmo desligado. */
+  private pressedKey(): TeamKey | null {
+    const s = this.current;
+    if (s.phase !== 'PLAYCALL' || s.config.rhythm === false) return null;
+    const { dominant, tier } = pulseTier(s.rhythm.momentum);
+    return dominant && tier >= 1 ? (dominant === 'A' ? 'B' : 'A') : null;
+  }
+
+  /** Deadline que o jogador vê: o do pulse (2 s menor) se ele está pressionado. */
+  private deadlineFor(key: TeamKey): number {
+    return this.pressedKey() === key ? Math.max(this.phaseStartsAt, this.deadlineAt - this.pulseCutMs) : this.deadlineAt;
+  }
+
+  private onPressedDeadline(seq: number, key: TeamKey): void {
+    if (this.disposed || seq !== this.phaseSeq || this.endMessage || this.pausedOffsets) return;
+    this.apply({ type: 'TIMEOUT', team: key }, null);
+  }
+
   private armTimer(): void {
     this.clearTimer();
     if (this.endMessage || this.pausedOffsets) return;
@@ -229,11 +256,20 @@ export class MatchSession {
     this.deadlineAt = allAbsent ? Math.min(this.fullDeadline, Math.max(this.phaseStartsAt, now)) : this.fullDeadline;
     const seq = this.phaseSeq;
     this.cancelTimer = this.deps.scheduler.schedule(Math.max(0, this.deadlineAt - now), () => this.onDeadline(seq));
+    const pressed = this.pressedKey();
+    if (pressed && pending.includes(pressed)) {
+      const at = this.deadlineFor(pressed);
+      if (at < this.deadlineAt) {
+        this.cancelPressed = this.deps.scheduler.schedule(Math.max(0, at - now), () => this.onPressedDeadline(seq, pressed));
+      }
+    }
   }
 
   private clearTimer(): void {
     this.cancelTimer?.();
     this.cancelTimer = null;
+    this.cancelPressed?.();
+    this.cancelPressed = null;
     this.phaseSeq += 1;
   }
 
@@ -260,7 +296,15 @@ export class MatchSession {
   /** Corrida entre a ação e o timer: se o deadline já passou, o padrão vale primeiro. */
   private expireIfDue(): void {
     if (this.endMessage || this.pausedOffsets) return;
-    if (this.deps.scheduler.now() >= this.deadlineAt) this.onDeadline(this.phaseSeq);
+    const now = this.deps.scheduler.now();
+    if (now >= this.deadlineAt) {
+      this.onDeadline(this.phaseSeq);
+      return;
+    }
+    const pressed = this.pressedKey();
+    if (pressed && actingTeams(this.current).includes(pressed) && now >= this.deadlineFor(pressed)) {
+      this.apply({ type: 'TIMEOUT', team: pressed }, null);
+    }
   }
 
   private finish(): void {

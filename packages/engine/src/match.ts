@@ -1,6 +1,7 @@
 import type {
-  Action, DeckState, FatigueState, FieldState, FormationId, GameEvent, Lineup, PackageId, Phase, Team, TeamKey,
+  Action, Captains, DeckState, FatigueState, FieldState, FormationId, GameEvent, Lineup, OffenseCategory, PackageId, Phase, RhythmState, Team, TeamKey,
 } from './model';
+import { applyPlay, applyTimeout, initialRhythm, modifiersFor, rhythmView, type RhythmView } from './rhythm';
 import { FORMATIONS, PACKAGES } from './formations';
 import { BASIC_DEFENSE_IDS, BASIC_OFFENSE_IDS, SPECIAL_IDS, getCard } from './cards/catalog';
 import { canPlay } from './cards/eligibility';
@@ -16,6 +17,8 @@ import { EngineError } from './errors';
 export interface MatchConfig {
   possessionsPerTeam: number;
   handSize: number;
+  /** Ritmo (momentum, pulse, capitães e timeout). Ligado a menos que seja `false`. */
+  rhythm?: boolean;
 }
 export const DEFAULT_CONFIG: MatchConfig = { possessionsPerTeam: 6, handSize: 5 };
 export const OVERTIME_START = 75;
@@ -51,6 +54,7 @@ export interface MatchState {
   /** a jogada atual é uma tentativa de 2 pontos */
   conversionAttempt: boolean;
   overtime: { round: number; turnsInRound: number } | null;
+  rhythm: RhythmState;
 }
 
 export interface StepResult {
@@ -99,11 +103,18 @@ export function createMatch(teamA: Team, teamB: Team, seed: number, config: Matc
     cards: { offense: null, defense: null },
     conversionAttempt: false,
     overtime: null,
+    rhythm: initialRhythm(),
   };
   const events: GameEvent[] = [];
   startDrive(state, 'A', 25, events);
   return { state, events };
 }
+
+const rhythmOn = (s: MatchState): boolean => s.config.rhythm !== false;
+const captainsOf = (s: MatchState): Record<TeamKey, Captains | undefined> => ({
+  A: s.teams.A.team.captains,
+  B: s.teams.B.team.captains,
+});
 
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -125,6 +136,10 @@ export function step(state: MatchState, action: Action): StepResult {
   const events: GameEvent[] = [];
   if (action.type === 'SET_DEPTH') {
     onSetDepth(s, action);
+    return { state: s, events };
+  }
+  if (action.type === 'USE_TIMEOUT') {
+    onUseTimeout(s, action, events);
     return { state: s, events };
   }
   switch (s.phase) {
@@ -158,6 +173,18 @@ function onSetDepth(s: MatchState, action: Extract<Action, { type: 'SET_DEPTH' }
   if (errors.length) throw new EngineError('INVALID_DEPTH', errors.map((e) => e.code).join(', '));
   rt.team = deepFreeze(structuredClone(candidate));
   rt.fatigue = refreshResting(rt.fatigue, rt.team);
+}
+
+/** Timeout do técnico: entre os snaps (FORMATION ou PACKAGE), uma vez por time por snap, 2 por partida. */
+function onUseTimeout(s: MatchState, action: Extract<Action, { type: 'USE_TIMEOUT' }>, events: GameEvent[]): void {
+  if (action.team !== 'A' && action.team !== 'B') throw new EngineError('WRONG_TEAM', String(action.team));
+  if (!rhythmOn(s)) throw new EngineError('TIMEOUT_NOT_ALLOWED', 'ritmo desligado');
+  if (s.phase !== 'FORMATION' && s.phase !== 'PACKAGE') throw new EngineError('TIMEOUT_NOT_ALLOWED', s.phase);
+  if (s.rhythm.calledThisSnap[action.team]) throw new EngineError('TIMEOUT_NOT_ALLOWED', 'já usado neste snap');
+  if (s.rhythm.timeouts[action.team] <= 0) throw new EngineError('NO_TIMEOUTS_LEFT');
+  const r = applyTimeout(s.rhythm, action.team, captainsOf(s));
+  s.rhythm = r.rhythm;
+  events.push(...r.events);
 }
 
 /** Quais times precisam agir agora. Vazio quando a partida acabou. */
@@ -225,8 +252,11 @@ function onPackage(s: MatchState, action: Action, events: GameEvent[]): void {
 
 function onPlaycall(s: MatchState, action: Action, events: GameEvent[]): void {
   if (action.type === 'TIMEOUT') {
-    s.cards.offense ??= s.field.down === 4 && !s.conversionAttempt ? 'punt' : 'basic_run';
-    s.cards.defense ??= 'basic_defense';
+    // com `team`, só o padrão desse time (o servidor corta o PLAYCALL do jogador pressionado pelo pulse)
+    if (action.team === undefined || action.team === s.offense) {
+      s.cards.offense ??= s.field.down === 4 && !s.conversionAttempt ? 'punt' : 'basic_run';
+    }
+    if (action.team === undefined || action.team !== s.offense) s.cards.defense ??= 'basic_defense';
   } else {
     if (action.type !== 'CARD') throw new EngineError('WRONG_PHASE', `${action.type} na fase de CARD`);
     if (action.team !== 'A' && action.team !== 'B') throw new EngineError('WRONG_TEAM', String(action.team));
@@ -293,6 +323,7 @@ function resolveSnap(s: MatchState, events: GameEvent[]): void {
     return;
   }
 
+  const modifiers = rhythmOn(s) ? modifiersFor(s.rhythm, offKey, captainsOf(s)) : undefined;
   const res = resolvePlay({
     offCard,
     defCard,
@@ -301,15 +332,31 @@ function resolveSnap(s: MatchState, events: GameEvent[]): void {
     offFatigue: off.fatigue.levels,
     defFatigue: def.fatigue.levels,
     rng: s.rng,
+    modifiers,
   });
   s.rng = res.rng;
   const outcome = res.outcome;
   events.push({ t: 'CARDS', offense: offCard.id, defense: defCard.id, read: outcome.read });
   events.push({ t: 'PLAY', outcome });
-  off.fatigue = applyPlayFatigue(off.fatigue, off.team, s.lineups.offense, outcome.offActors);
+  // Enforcer Stomp (perk): o portador da bola cansa em dobro (o ator repetido soma o ganho duas vezes)
+  const carrier = outcome.perks?.defense === 'ENFORCER_STOMP' ? outcome.offActors.slice(0, 1) : [];
+  off.fatigue = applyPlayFatigue(off.fatigue, off.team, s.lineups.offense, [...outcome.offActors, ...carrier]);
   def.fatigue = applyPlayFatigue(def.fatigue, def.team, s.lineups.defense, outcome.defActors);
 
   const adv = advanceField(s.field, outcome);
+  if (rhythmOn(s) && !s.conversionAttempt) {
+    const r = applyPlay(s.rhythm, {
+      offense: offKey,
+      category: offCard.category as OffenseCategory,
+      outcome,
+      field: s.field,
+      firstDown: adv.firstDown,
+      end: adv.end?.kind ?? null,
+      captains: captainsOf(s),
+    });
+    s.rhythm = r.rhythm;
+    events.push(...r.events);
+  }
   if (s.conversionAttempt) {
     const good = adv.end?.kind === 'TOUCHDOWN';
     if (good) s.score[offKey] += 2;
@@ -346,6 +393,7 @@ function resolveSnap(s: MatchState, events: GameEvent[]): void {
 }
 
 function beginSnap(s: MatchState): void {
+  s.rhythm.calledThisSnap = { A: false, B: false };
   clearSnap(s);
   s.phase = 'FORMATION';
   s.turnId += 1;
@@ -441,6 +489,8 @@ export interface PlayerView {
   fatigue: Record<TeamKey, Record<number, number>>;
   /** o jogador pode enviar SET_DEPTH agora (FORMATION do primeiro snap do drive) */
   canEditDepth: boolean;
+  /** momentum, pulse, timeouts e capitães dos dois times (público) */
+  rhythm: RhythmView;
 }
 
 /** Visão de um jogador: a própria mão; do adversário, só a contagem (spec 7.1). */
@@ -469,5 +519,6 @@ export function playerView(s: MatchState, you: TeamKey): PlayerView {
     opponentHasChosen: s.cards[opponentSide] !== null,
     fatigue: { A: { ...s.teams.A.fatigue.levels }, B: { ...s.teams.B.fatigue.levels } },
     canEditDepth: canEditDepth(s),
+    rhythm: rhythmView(s.rhythm, captainsOf(s)),
   };
 }

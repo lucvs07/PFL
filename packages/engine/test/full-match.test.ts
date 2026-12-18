@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createMatch, step, playableCards, type MatchState } from '../src/match';
+import { createMatch, step, playableCards, DEFAULT_CONFIG, type MatchConfig, type MatchState } from '../src/match';
 import { replay } from '../src/replay';
 import { rngNext } from '../src/rng';
 import type { Action, FormationId, PackageId, TeamKey } from '../src/model';
@@ -11,8 +11,8 @@ const FORMATION_IDS: FormationId[] = ['PISTOL', 'HEAVY', 'SPREAD', 'DOUBLE'];
 const PACKAGE_IDS: PackageId[] = ['BASE', 'HEAVY_D', 'NICKEL', 'DIME'];
 
 /** Bot aleatório determinístico: escolhe entre as ações válidas. */
-function autoPlay(seed: number, botSeed: number, maxSteps = 5000): { state: MatchState; actions: Action[] } {
-  let state = createMatch(A, B, seed).state;
+function autoPlay(seed: number, botSeed: number, maxSteps = 5000, config: MatchConfig = DEFAULT_CONFIG): { state: MatchState; actions: Action[] } {
+  let state = createMatch(A, B, seed, config).state;
   const actions: Action[] = [];
   let r = botSeed;
   const pick = <T>(xs: readonly T[]): T => {
@@ -64,7 +64,12 @@ describe('partidas completas', () => {
     expect(replayed.events.at(-1)?.t).toBe('MATCH_END');
   });
 
-  it('golden: a seed 2026 produz sempre o mesmo resultado', () => {
+  it('golden sem ritmo: a seed 2026 continua dando o resultado de antes do ritmo', () => {
+    const { state, actions } = autoPlay(2026, 7, 5000, { ...DEFAULT_CONFIG, rhythm: false });
+    expect({ score: state.score, turnId: state.turnId, actions: actions.length }).toMatchSnapshot();
+  });
+
+  it('golden com ritmo: a seed 2026 produz sempre o mesmo resultado', () => {
     const { state, actions } = autoPlay(2026, 7);
     expect({ score: state.score, turnId: state.turnId, actions: actions.length }).toMatchSnapshot();
   });

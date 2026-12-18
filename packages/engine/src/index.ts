@@ -16,3 +16,5 @@ export * from './errors';
 export * from './match';
 export * from './replay';
 export * from './teams/suggested';
+export * from './xfactors';
+export * from './rhythm';

@@ -12,6 +12,14 @@ const TEAM_NAME_MAX = 40;
 const SEED_RANGE = 0x7fffffff;
 const SLOTS: readonly SlotId[] = [...OFFENSE_SLOTS, ...DEFENSE_SLOTS];
 
+function normalizeCaptains(captains: Team['captains']): Team['captains'] | undefined {
+  if (!captains) return undefined;
+  const out: NonNullable<Team['captains']> = {};
+  if (captains.offense) out.offense = { species: captains.offense.species, xFactor: captains.offense.xFactor };
+  if (captains.defense) out.defense = { species: captains.defense.species, xFactor: captains.defense.xFactor };
+  return out.offense === undefined && out.defense === undefined ? undefined : out;
+}
+
 /** Só os campos do contrato, com o nome cortado: nada além disso vai para a partida nem para o replay. */
 function normalizeTeam(team: Team): Team {
   const depth: Team['depth'] = {};
@@ -19,6 +27,7 @@ function normalizeTeam(team: Team): Team {
     const ids = team.depth[slot];
     if (ids) depth[slot] = [...ids];
   }
+  const captains = normalizeCaptains(team.captains);
   return {
     name: team.name.slice(0, TEAM_NAME_MAX),
     roster: [...team.roster],
@@ -27,6 +36,7 @@ function normalizeTeam(team: Team): Team {
     keepOnField: [...team.keepOnField],
     offenseDeck: [...team.offenseDeck],
     defenseDeck: [...team.defenseDeck],
+    ...(captains ? { captains } : {}),
   };
 }
 

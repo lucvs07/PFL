@@ -1,6 +1,7 @@
-import type { CardSide, Position, Species, StatKey, Team, TeamError } from './model';
+import type { CardSide, Captains, Position, Species, StatKey, Team, TeamError } from './model';
 import { getSpecies, hasSpecies, LEGENDARY_IDS } from './species';
-import { FORMATIONS, PACKAGES, fillSlots } from './formations';
+import { FORMATIONS, PACKAGES, fillSlots, slotPosition } from './formations';
+import { PERKS } from './xfactors';
 import { findCard } from './cards/catalog';
 import { canIncludeInDeck } from './cards/eligibility';
 
@@ -56,6 +57,19 @@ export function aptitude(id: number, position: Position): number {
 const isIntArray = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => Number.isInteger(n));
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
+const isCaptain = (v: unknown): boolean => {
+  if (!v || typeof v !== 'object') return false;
+  const c = v as Record<string, unknown>;
+  return Number.isInteger(c.species) && typeof c.xFactor === 'string' && Object.hasOwn(PERKS, c.xFactor);
+};
+
+function isCaptainsShape(value: unknown): value is Captains {
+  if (value === undefined) return true;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const c = value as Record<string, unknown>;
+  return (c.offense === undefined || isCaptain(c.offense)) && (c.defense === undefined || isCaptain(c.defense));
+}
+
 function isTeamShape(value: unknown): value is Team {
   if (!value || typeof value !== 'object') return false;
   const t = value as Record<string, unknown>;
@@ -66,6 +80,7 @@ function isTeamShape(value: unknown): value is Team {
     isIntArray(t.keepOnField) &&
     isStringArray(t.offenseDeck) &&
     isStringArray(t.defenseDeck) &&
+    isCaptainsShape(t.captains) &&
     !!t.depth &&
     typeof t.depth === 'object' &&
     Object.values(t.depth as object).every(isIntArray)
@@ -107,6 +122,26 @@ function validateDepth(team: Team): TeamError[] {
   return errors;
 }
 
+function validateCaptains(team: Team): TeamError[] {
+  const errors: TeamError[] = [];
+  const roster = new Set(team.roster);
+  for (const side of ['offense', 'defense'] as const) {
+    const captain = team.captains?.[side];
+    if (!captain) continue;
+    const detail = `${side}:${captain.species}`;
+    if (!roster.has(captain.species)) {
+      errors.push({ code: 'CAPTAIN_NOT_IN_ROSTER', detail });
+      continue;
+    }
+    const perk = PERKS[captain.xFactor];
+    const playsPosition = Object.entries(team.depth).some(
+      ([slot, ids]) => slotPosition(slot as never) === perk.position && (ids ?? []).includes(captain.species),
+    );
+    if (perk.side !== side || !playsPosition) errors.push({ code: 'XFACTOR_POSITION_MISMATCH', detail });
+  }
+  return errors;
+}
+
 /** Lista vazia = time válido (spec 5.5). Nunca lança exceção: o time pode vir de um código importado. */
 export function validateTeam(value: unknown): TeamError[] {
   if (!isTeamShape(value)) return [{ code: 'MALFORMED_TEAM' }];
@@ -124,5 +159,6 @@ export function validateTeam(value: unknown): TeamError[] {
   errors.push(...validateDeck(team.offenseDeck, 'OFFENSE', team.roster));
   errors.push(...validateDeck(team.defenseDeck, 'DEFENSE', team.roster));
   errors.push(...validateDepth(team));
+  errors.push(...validateCaptains(team));
   return errors;
 }
