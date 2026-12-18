@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { FormationId, PackageId, PlayerView, Team } from '@pfl/engine';
 import type { RoomState } from '@pfl/protocol';
+import { useBurst } from '../../app/useBurst';
 import { applyDepthAction, type DepthAction } from '../../builder/depth';
 import { canSubmitCard, panelMode, revealSide, timerSeconds, type MatchClientState } from '../../match/matchState';
 import { draftFromTeamDepth, shouldSendDepth, type DepthDraft } from '../../match/depthDraft';
 import { FORMATION_LABELS } from '../../lib/names';
+import { foggedCardKey, shakeActive } from '../../rhythm/viewModel';
 import { PhaserField } from '../../phaser/PhaserField';
 import type { PlaySpec } from '../../phaser/FieldScene';
 import { Hud } from './Hud';
@@ -14,6 +16,7 @@ import { FORMATION_OPTIONS, LineupPicker, PACKAGE_OPTIONS } from './LineupPicker
 import { CardHand } from './CardHand';
 import { ConversionPicker } from './ConversionPicker';
 import { DepthPanel } from './DepthPanel';
+import { TimeoutButton } from './TimeoutButton';
 import './match.css';
 
 interface Props {
@@ -25,6 +28,7 @@ interface Props {
   onPackage: (id: PackageId) => void;
   onCard: (cardId: string) => void;
   onConversion: (choice: 'PAT' | 'TWO') => void;
+  onTimeout: () => void;
   onSendDepth: (draft: DepthDraft) => void;
 }
 
@@ -44,7 +48,7 @@ function waitingText(view: PlayerView): string {
 }
 
 /** Spec 6.2: HUD em cima, campo Phaser vertical, log lateral e painel que muda por etapa. */
-export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, onCard, onConversion, onSendDepth }: Props) {
+export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, onCard, onConversion, onTimeout, onSendDepth }: Props) {
   const view = state.view;
   const mode = panelMode(state, now);
   const animating = mode === 'ANIMATING';
@@ -68,6 +72,7 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
     () => (state.animation ? { seq: state.animation.seq, stage: state.animation.stage, steps: state.animation.steps } : null),
     [state.animation],
   );
+  const shaking = useBurst(view && !animating && shakeActive(view) ? String(view.turnId) : null, 240);
 
   if (!view) {
     return (
@@ -78,6 +83,8 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
   }
 
   const levels = view.fatigue[view.you] ?? {};
+  // A view final já chegou no começo da animação; o ritmo mostrado só muda quando ela acaba.
+  const rhythm = animating && state.animation?.rhythmBefore ? state.animation.rhythmBefore : view.rhythm;
   const applyDepth = (a: DepthAction) => {
     if (!myTeam) return;
     setDraft((d) => applyDepthAction(d ?? draftFromTeamDepth(myTeam), myTeam.roster, a));
@@ -119,7 +126,7 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
       panel = (
         <>
           <h3 className="match-panel-title">Escolha sua carta ({view.side === 'offense' ? 'ataque' : 'defesa'})</h3>
-          <CardHand view={view} canPick={(id) => canSubmitCard(state, id, now)} onPick={onCard} />
+          <CardHand view={view} canPick={(id) => canSubmitCard(state, id, now)} onPick={onCard} fogKey={foggedCardKey(view)} />
           <p className="match-hint">
             Adversário: {view.opponentHasChosen ? 'já escolheu' : 'escolhendo...'} · {view.opponentHandSize} cartas na mão
           </p>
@@ -147,8 +154,8 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
 
   return (
     <main className="match screen-enter">
-      <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} settled={!animating} />
-      <section className="match-field">
+      <Hud view={view} rhythm={rhythm} names={state.names} seconds={animating ? null : timerSeconds(state, now)} settled={!animating} />
+      <section className={`match-field${shaking ? ' hostile-shake' : ''}`}>
         <PhaserField stage={animating && state.animation ? state.animation.stage : state.stage} play={animating ? play : null} />
         {animating && <RevealBanner reveal={state.reveal} side={revealSide(state, view)} />}
       </section>
@@ -159,6 +166,7 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
             <button type="button" className="btn btn-small" disabled={!myTeam} onClick={() => setDepthOpen((o) => !o)}>
               {depthOpen ? 'Fechar depth chart' : 'Depth chart'}
             </button>
+            <TimeoutButton view={view} animating={animating} onTimeout={onTimeout} />
             {view.canEditDepth && <span className="ok-text">Janela de ajuste do depth chart aberta.</span>}
           </div>
           {depthOpen && myTeam && draft && (

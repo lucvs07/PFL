@@ -242,6 +242,12 @@ export function App() {
     }
   };
 
+  const sendTimeout = () => {
+    const m = matchRef.current;
+    if (!m.view) return;
+    emitIfConnected(socket, 'play:timeout', { turnId: m.view.turnId });
+  };
+
   const sendDepth = useCallback(
     (draft: DepthDraft) => {
       const m = matchRef.current;
@@ -299,6 +305,7 @@ export function App() {
           onPackage={sendPackage}
           onCard={sendCard}
           onConversion={sendConversion}
+          onTimeout={sendTimeout}
           onSendDepth={sendDepth}
         />
       )}

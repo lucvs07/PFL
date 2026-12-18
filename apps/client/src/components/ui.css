@@ -157,6 +157,14 @@
 .card-tooltip p { margin: 0 0 var(--space-1); }
 .card-tooltip ul { margin: 0 0 var(--space-1); padding-left: var(--space-4); }
 
+/* névoa tática: estática no lugar dos detalhes; só texto, sem animação */
+.card-fog {
+  margin: 0;
+  letter-spacing: 2px;
+  color: var(--gbc-muted);
+  word-break: break-all;
+}
+
 .card-sheet-actions { display: none; }
 
 .card-tile:has(.card-face:focus-visible) .card-tooltip,

@@ -1,10 +1,14 @@
-import type { PlayerView, TeamKey } from '@pfl/engine';
+import type { PlayerView, RhythmView, TeamKey } from '@pfl/engine';
 import { PHASE_LABELS, formatBallOn, formatDown, formatPossession } from '../../lib/format';
 import { useChangeFlash } from '../../lib/motion';
+import { PulseGauge } from './PulseGauge';
+import { ZoneStrip } from './ZoneStrip';
 import './match.css';
 
 interface Props {
   view: PlayerView;
+  /** ritmo exibido (pode ser o pré-jogada durante a animação); padrão: `view.rhythm` */
+  rhythm?: RhythmView;
   names: Record<TeamKey, string>;
   seconds: number | null;
   /** `false` enquanto a jogada anima: o placar já é o final, e o piscar só vale quando ela termina */
@@ -12,7 +16,8 @@ interface Props {
 }
 
 /** HUD da spec 6.2 como placar de transmissão: placar | posse | down & distance | bola | timer da etapa. */
-export function Hud({ view, names, seconds, settled = true }: Props) {
+export function Hud({ view, rhythm, names, seconds, settled = true }: Props) {
+  const rhythmShown = rhythm ?? view.rhythm;
   const downText = formatDown(view.field, view.conversionAttempt);
   const scoreFlash = useChangeFlash(`${view.score.A}-${view.score.B}`, settled);
   const downFlash = useChangeFlash(downText, settled);
@@ -41,6 +46,8 @@ export function Hud({ view, names, seconds, settled = true }: Props) {
         </span>
         {team('B')}
       </div>
+      <PulseGauge rhythm={rhythmShown} you={view.you} names={names} />
+      <ZoneStrip rhythm={rhythmShown} />
       <div className="hud-segments">
         <span className="hud-seg">{formatPossession(view)}</span>
         <span className={`hud-seg hud-down${downFlash ? ' is-changed' : ''}`}>{downText}</span>

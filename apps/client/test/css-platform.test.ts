@@ -49,3 +49,50 @@ describe('camada de plataforma', () => {
     expect(stripComments(ui)).toMatch(/@media \(hover: none\)[^{]*\{[^@]*\.card-face:active/);
   });
 });
+
+describe('animações do ritmo', () => {
+  /** true se toda ocorrência de `needle` (fora de @keyframes) está dentro de uma @media que case `media`. */
+  function onlyInside(css: string, needle: RegExp, media: RegExp): boolean {
+    const stack: string[] = [];
+    let header = '';
+    let ok = true;
+    let depthLine = '';
+    for (const ch of stripComments(css)) {
+      if (ch === '{') {
+        stack.push(header.trim());
+        header = '';
+        depthLine = '';
+      } else if (ch === '}') {
+        stack.pop();
+        header = '';
+        depthLine = '';
+      } else if (ch === ';') {
+        const declaration = depthLine;
+        const inKeyframes = stack.some((s) => s.startsWith('@keyframes'));
+        if (!inKeyframes && needle.test(declaration) && !stack.some((s) => media.test(s))) ok = false;
+        header = '';
+        depthLine = '';
+      } else {
+        header += ch;
+        depthLine += ch;
+      }
+    }
+    return ok;
+  }
+
+  const match = cssFiles().find((f) => f.file.endsWith('screens/match/match.css'))!.css;
+
+  it('os detectores do próprio teste funcionam', () => {
+    expect(onlyInside('.a { animation: x 1s; }', /animation:.*\bx\b/, /no-preference/)).toBe(false);
+    expect(onlyInside('@media (prefers-reduced-motion: no-preference) { .a { animation: x 1s; } }', /animation:.*\bx\b/, /no-preference/)).toBe(true);
+  });
+
+  it.each(['hostile-shake'])('%s só é usada dentro de prefers-reduced-motion: no-preference', (name) => {
+    expect(match).toContain(name);
+    expect(onlyInside(match, new RegExp(`animation:.*\\b${name}\\b`), /prefers-reduced-motion:\s*no-preference/)).toBe(true);
+  });
+
+  it('a transição do medidor só existe dentro de no-preference', () => {
+    expect(onlyInside(match, /transition:.*steps/, /prefers-reduced-motion:\s*no-preference/)).toBe(true);
+  });
+});
