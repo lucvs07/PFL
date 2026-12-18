@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Stage } from '../src/match/matchState';
+import type { AnimStep } from '../src/match/timeline';
 
 // O Phaser precisa de canvas e janela: trocamos por uma Scene vazia. Só `Scene` e os nomes de evento do loader são usados em runtime.
 vi.mock('phaser', () => {
@@ -88,12 +89,26 @@ function fakeScene() {
       for (const h of (onceEvents.get(event) ?? []).splice(0)) h.fn.apply(h.ctx, args);
     },
   };
-  scene.time = { removeAllEvents: () => {}, delayedCall: () => {} };
+  const delayed: { ms: number; fn: () => void }[] = [];
+  const loops: { delay: number; callback: () => void; removed: boolean }[] = [];
+  scene.time = {
+    removeAllEvents: () => {},
+    delayedCall: (ms: number, fn: () => void) => delayed.push({ ms, fn }),
+    addEvent: (cfg: { delay: number; callback: () => void }) => {
+      const entry = { ...cfg, removed: false };
+      loops.push(entry);
+      return {
+        remove: () => {
+          entry.removed = true;
+        },
+      };
+    },
+  };
   scene.tweens = { killAll: () => {}, add: () => {}, addCounter: () => {} };
   scene.cameras = { main: fakeCamera() };
   const of = (kind: string) => created.filter((c) => c.kind === kind);
   const texts = () => of('text').map((c) => String(c.args[2]));
-  return { scene, created, of, texts, loadImages, loaded };
+  return { scene, created, of, texts, loadImages, loaded, delayed, loops };
 }
 
 const stage = (over: Partial<Stage> = {}): Stage => ({
@@ -132,7 +147,9 @@ describe('FieldScene: bola e texturas', () => {
   it('gera as texturas de grama e de zona de gol no código', () => {
     t.scene.create();
     const generated = t.of('makeGraphics').flatMap((g) => g.calls.filter((c) => c.method === 'generateTexture').map((c) => c.args));
-    expect(generated).toEqual([['grass-noise', 32, 32], ['endzone-stripes', 16, 16], ['fx-spark', 2, 2]]);
+    expect(generated).toEqual([
+      ['grass-noise', 32, 32], ['endzone-stripes', 16, 16], ['fx-spark', 2, 2], ['zone-aura-0', 32, 32], ['zone-aura-1', 32, 32],
+    ]);
   });
 
   it('cobre o campo com a grama pontilhada por cima das faixas', () => {
@@ -588,5 +605,63 @@ describe('FieldScene: agendamento de partículas em KICK e SACK', () => {
     // mesmo que um callback residual rodasse, generation impede o burst
     fxTimer.cb();
     expect(t.of('particles')).toHaveLength(0);
+  });
+});
+
+describe('FieldScene: zona e ritmo', () => {
+  const withAura = (over: Partial<Stage> = {}): Stage => stage({ auras: [{ team: 'A', side: 'offense', id: 63 }], ...over });
+  const auraImages = () => t.of('image').filter((c) => String(c.args[2]).startsWith('zone-aura'));
+  const banner = () => t.created.find((c) => c.kind === 'text' && c.args[2] === '')!;
+  const bannerTexts = () => banner().calls.filter((c) => c.method === 'setText').map((c) => c.args[0]);
+
+  it('liga o loop de 2 quadros da aura (360 ms) quando há movimento e limpa em shutdown/destroy', () => {
+    t.scene.create();
+    t.scene.sync(withAura(), null);
+    expect(t.loops.some((l) => l.delay === 360)).toBe(true);
+    t.scene.events.emit('shutdown');
+    expect(t.loops.every((l) => l.removed)).toBe(true);
+  });
+
+  it('cria a aura só no capitão indicado, atrás do sprite', () => {
+    t.scene.create();
+    t.scene.sync(withAura(), null);
+    expect(auraImages()).toHaveLength(1);
+    const container = t.of('container')[0];
+    expect(container.calls.some((c) => c.method === 'addAt')).toBe(true);
+  });
+
+  it('a mesma espécie do time que não está naquele lado não ganha aura', () => {
+    t.scene.create();
+    t.scene.sync(withAura({ offenseTeam: 'B' }), null);
+    expect(auraImages()).toHaveLength(0);
+  });
+
+  it('sem auras no estágio, nenhuma imagem de aura', () => {
+    t.scene.create();
+    t.scene.sync(stage(), null);
+    expect(auraImages()).toHaveLength(0);
+  });
+
+  it('os passos ZONE, ZONE_CLASH e PULSE mostram a faixa com o texto certo', () => {
+    t.scene.create();
+    const steps = [
+      { kind: 'ZONE', team: 'A', side: 'offense', species: 63, xFactor: 'TELEPATHIC_POCKET', enter: true, at: 0, duration: 600 },
+      { kind: 'ZONE_CLASH', offense: 63, defense: 95, at: 600, duration: 600 },
+      { kind: 'PULSE', dominant: 'A', tier: 2, at: 1200, duration: 500 },
+    ] as AnimStep[];
+    t.scene.sync(withAura(), { seq: 1, stage: stage(), steps });
+    for (const d of t.delayed.splice(0)) d.fn();
+    expect(bannerTexts()).toEqual(['NA ZONA: ABRA', 'CHOQUE DE CAPITÃES', 'CALDEIRÃO HOSTIL']);
+    // a entrada na zona acende a aura do capitão que ainda não tinha
+    expect(auraImages()).toHaveLength(1);
+  });
+
+  it('o passo ZONE de saída apaga a aura', () => {
+    t.scene.create();
+    const steps = [{ kind: 'ZONE', team: 'A', side: 'offense', species: 63, xFactor: null, enter: false, at: 0, duration: 200 }] as AnimStep[];
+    t.scene.sync(withAura(), { seq: 1, stage: withAura(), steps });
+    const aura = auraImages()[0];
+    for (const d of t.delayed.splice(0)) d.fn();
+    expect(aura.calls.map((c) => c.method)).toContain('destroy');
   });
 });

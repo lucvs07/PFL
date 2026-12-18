@@ -5,6 +5,7 @@ import type { AnimStep } from '../match/timeline';
 import { spriteSrc } from '../lib/sprites';
 import { applyTint, arcPoint, blockPlan, clampTextX, clampX, clashFx, driftSign, runPlan, throwPlan, type Point } from './choreography';
 import { fxFor, panTarget, type BurstPlan, type FxAnchor, type ZoomPlan } from './fx';
+import { AURA_FRAME_MS, AURA_KEYS, CLASH_BANNER, hasAura, pulseBannerText, zoneBannerText } from './zoneFx';
 import { speciesName } from '../lib/names';
 import {
   BAR_HEIGHT, BAR_WIDTH, FIELD_HEIGHT, FIELD_WIDTH, LOS_Y, PLATE_HEIGHT, PX_PER_YARD, SPRITE_SIZE, clampY, fatigueColor, fatigueRatio, plateText, slotPoint,
@@ -25,6 +26,7 @@ interface PlayerSprite {
   slot: SlotId;
   id: number;
   side: Side;
+  aura?: Phaser.GameObjects.Image;
 }
 
 interface Wanted {
@@ -91,6 +93,8 @@ export class FieldScene extends Phaser.Scene {
   private reduced = false;
   private coarse = false;
   private hitStopTimer: ReturnType<typeof setTimeout> | null = null;
+  private auraFrame = 0;
+  private auraEvent: Phaser.Time.TimerEvent | null = null;
   private ball!: Phaser.GameObjects.Image;
   private banner!: Phaser.GameObjects.Text;
 
@@ -106,6 +110,7 @@ export class FieldScene extends Phaser.Scene {
     this.reduced = reducedMotion();
     this.coarse = coarsePointer();
     this.makeTextures();
+    this.makeAuraTextures();
     this.fieldGfx = this.add.graphics().setDepth(0);
     // pontinhos de grama por cima das faixas, por baixo das linhas
     this.add.tileSprite(0, 0, FIELD_WIDTH, FIELD_HEIGHT, GRASS_NOISE_KEY).setOrigin(0).setDepth(0.5).setAlpha(0.55);
@@ -149,6 +154,54 @@ export class FieldScene extends Phaser.Scene {
     spark.destroy();
   }
 
+  /** Duas imagens da aura da zona (anéis de pixels em elipse, deslocados entre os quadros), sem asset. */
+  private makeAuraTextures(): void {
+    AURA_KEYS.forEach((key, frame) => {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      const rings: [number, number, number][] = [
+        [15, 6, 0xf8d030],
+        [11, 4.5, 0xf8f8f0],
+        [7, 3, 0xf8d030],
+      ];
+      for (const [rx, ry, color] of rings) {
+        for (let a = 0; a < 360; a += 12) {
+          const rad = ((a + frame * 6) * Math.PI) / 180;
+          const x = Math.round((16 + Math.cos(rad) * rx) / 2) * 2;
+          const y = Math.round((16 + Math.sin(rad) * ry) / 2) * 2;
+          g.fillStyle(color, 1).fillRect(x, y, 2, 2);
+        }
+      }
+      g.generateTexture(key, 32, 32);
+      g.destroy();
+    });
+  }
+
+  private stopAuraLoop(): void {
+    this.auraEvent?.remove?.(false);
+    this.auraEvent = null;
+  }
+
+  /** Alterna os dois quadros de todas as auras. Com movimento reduzido o loop nem começa. */
+  private startAuraLoop(): void {
+    this.stopAuraLoop();
+    if (this.reduced || !this.time?.addEvent) return;
+    this.auraEvent = this.time.addEvent({
+      delay: AURA_FRAME_MS,
+      loop: true,
+      callback: () => {
+        this.auraFrame = (this.auraFrame + 1) % AURA_KEYS.length;
+        for (const p of this.players.values()) p.aura?.setTexture(AURA_KEYS[this.auraFrame]);
+      },
+    });
+  }
+
+  private addAura(p: PlayerSprite): void {
+    if (p.aura) return;
+    const aura = this.add.image(0, SPRITE_SIZE / 2 - 5, AURA_KEYS[this.auraFrame]).setDisplaySize(60, 24);
+    p.container.addAt(aura, 0);
+    p.aura = aura;
+  }
+
   sync(stage: Stage | null, play: PlaySpec | null): void {
     if (!this.ready) {
       this.pending = { stage, play };
@@ -170,7 +223,9 @@ export class FieldScene extends Phaser.Scene {
 
   private layout(stage: Stage | null, onReady: (() => void) | null): void {
     const gen = ++this.generation;
+    this.stopAuraLoop();
     this.time.removeAllEvents();
+    this.startAuraLoop();
     this.tweens.killAll();
     this.releaseHitStop();
     this.cameras.main.resetFX();
@@ -190,7 +245,7 @@ export class FieldScene extends Phaser.Scene {
       if (gen !== this.generation) return;
       for (const w of wanted) {
         const team = w.side === 'offense' ? stage.offenseTeam : other(stage.offenseTeam);
-        this.addPlayer(w, stage.fatigue[team]?.[w.id] ?? 0);
+        this.addPlayer(w, stage.fatigue[team]?.[w.id] ?? 0, stage);
       }
       onReady?.();
     });
@@ -210,7 +265,7 @@ export class FieldScene extends Phaser.Scene {
     this.load.start();
   }
 
-  private addPlayer(w: Wanted, level: number): void {
+  private addPlayer(w: Wanted, level: number, stage: Stage): void {
     const { x, y } = slotPoint(w.slot);
     const key = textureKey(w.side, w.id);
     const body: Phaser.GameObjects.GameObject = this.textures.exists(key)
@@ -238,7 +293,9 @@ export class FieldScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
     const shadow = this.add.ellipse(0, SPRITE_SIZE / 2 - 5, 30, 8, 0x0f380f, 0.35);
     const container = this.add.container(x, y, [shadow, body, barBg, bar, chip, name]).setDepth(w.side === 'defense' ? 10 : 11);
-    this.players.set(`${w.side}:${w.id}`, { container, body, slot: w.slot, id: w.id, side: w.side });
+    const sprite: PlayerSprite = { container, body, slot: w.slot, id: w.id, side: w.side };
+    this.players.set(`${w.side}:${w.id}`, sprite);
+    if (hasAura(stage, w.side, w.id)) this.addAura(sprite);
   }
 
   private clearPlayers(): void {
@@ -324,6 +381,13 @@ export class FieldScene extends Phaser.Scene {
     return [...this.players.values()].filter((p) => p.side === side && p.slot.startsWith(prefix));
   }
 
+  /** Faixa de texto no centro do campo. `d` é a duração já zerada com movimento reduzido. */
+  private showBanner(text: string, color: string, duration: number, d: number, fontSize = '18px'): void {
+    this.banner.setText(text).setColor(color).setFontSize(fontSize).setScale(0.6).setAlpha(1).setVisible(true);
+    this.tweens.add({ targets: this.banner, scale: 1, duration: this.reduced ? 0 : Math.min(250, d / 2), ease: 'Back.easeOut' });
+    this.time.delayedCall(duration, () => this.banner.setVisible(false));
+  }
+
   private floatText(x: number, y: number, text: string, color: string, fontSize = 10): void {
     const t = this.add.text(clampTextX(x, text, fontSize), y, text, { ...TEXT_STYLE, color, fontSize: `${fontSize}px` }).setOrigin(0.5).setDepth(30);
     this.transient.push(t);
@@ -368,9 +432,10 @@ export class FieldScene extends Phaser.Scene {
     });
   }
 
-  /** Limpa o hit-stop sem tocar em tweens/time (a cena está sendo encerrada ou destruída). */
+  /** Limpa hit-stop e loop da aura sem tocar em tweens/time (a cena está sendo encerrada ou destruída). */
   private disposeHitStop(): void {
     this.generation++;
+    this.stopAuraLoop();
     if (this.hitStopTimer !== null) {
       clearTimeout(this.hitStopTimer);
       this.hitStopTimer = null;
@@ -605,12 +670,27 @@ export class FieldScene extends Phaser.Scene {
       }
       case 'BANNER': {
         const color = step.tone === 'good' ? '#f8d030' : step.tone === 'bad' ? '#f86858' : '#f8f8f0';
-        this.banner.setText(step.text).setColor(color).setScale(0.6).setAlpha(1).setVisible(true);
-        this.tweens.add({ targets: this.banner, scale: 1, duration: this.reduced ? 0 : Math.min(250, d / 2), ease: 'Back.easeOut' });
-        this.time.delayedCall(step.duration, () => this.banner.setVisible(false));
+        this.showBanner(step.text, color, step.duration, d);
         this.applyFx(step);
         break;
       }
+      case 'ZONE': {
+        const p = this.player(step.side, step.species);
+        if (step.enter) {
+          if (p) this.addAura(p);
+          this.showBanner(zoneBannerText(speciesName(step.species)), '#f8d030', step.duration, d, '12px');
+        } else if (p?.aura) {
+          p.aura.destroy();
+          p.aura = undefined;
+        }
+        break;
+      }
+      case 'ZONE_CLASH':
+        this.showBanner(CLASH_BANNER, '#f8d030', step.duration, d, '12px');
+        break;
+      case 'PULSE':
+        this.showBanner(pulseBannerText(step.tier), '#f8f8f0', step.duration, d, '12px');
+        break;
     }
   }
 }
