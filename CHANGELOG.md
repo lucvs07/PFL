@@ -4,6 +4,16 @@ Todas as mudanças relevantes do **PFL (Pokémon Football League)** são registr
 
 O projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`) sincronizado entre o `package.json` da raiz e os 6 workspaces do monorepo (`packages/data`, `packages/engine`, `packages/protocol`, `packages/sim`, `apps/client` e `apps/server`).
 
+## [1.5.0] - 2026-12-18
+
+### Adicionado
+- **Animações dinâmicas nos momentos raros e polimento da UI** ([PR #21](https://github.com/lucvs07/PFL/pull/21), fecha `#19`, deploy GitHub Pages):
+  - Espetáculo visual no `FieldScene` com hit-stop de 70 ms, partículas (confete, faíscas, poeira e estilhaços), zoom e inclinação no tackle, com limpeza de ciclo de vida e metade das partículas em dispositivos de toque.
+  - Barras de stat no Pokédex animadas com `scaleX`, entrada escalonada da mão, carta jogada com FLIP (WAAPI) até o `RevealBanner` (preservando o lado pré-jogada em turnovers), piscar do placar e down/distância ao assentar e View Transition entre `HOME` e `BUILDER`.
+  - Cobertura completa de `prefers-reduced-motion` e contraste WCAG AA preservado.
+- **Documentação e especificações da Onda 1** ([PR #20](https://github.com/lucvs07/PFL/pull/20)):
+  - Especificação 100% cliente de replay compartilhável e histórico local (`#13`), adendo de alinhamento do Draft Snake à `v1.4.0` (`#9`) e índice vivo em `docs/README.md`.
+
 ## [1.4.0] - 2026-10-14
 
 ### Adicionado
