@@ -147,7 +147,7 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
 
   return (
     <main className="match">
-      <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} />
+      <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} settled={!animating} />
       <section className="match-field">
         <PhaserField stage={animating && state.animation ? state.animation.stage : state.stage} play={animating ? play : null} />
         {animating && <RevealBanner reveal={state.reveal} side={view.side === 'offense' ? 'offense' : 'defense'} />}

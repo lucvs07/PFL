@@ -1,15 +1,21 @@
 import type { PlayerView, TeamKey } from '@pfl/engine';
 import { PHASE_LABELS, formatBallOn, formatDown, formatPossession } from '../../lib/format';
+import { useChangeFlash } from '../../lib/motion';
 import './match.css';
 
 interface Props {
   view: PlayerView;
   names: Record<TeamKey, string>;
   seconds: number | null;
+  /** `false` enquanto a jogada anima: o placar já é o final, e o piscar só vale quando ela termina */
+  settled?: boolean;
 }
 
 /** HUD da spec 6.2 como placar de transmissão: placar | posse | down & distance | bola | timer da etapa. */
-export function Hud({ view, names, seconds }: Props) {
+export function Hud({ view, names, seconds, settled = true }: Props) {
+  const downText = formatDown(view.field, view.conversionAttempt);
+  const scoreFlash = useChangeFlash(`${view.score.A}-${view.score.B}`, settled);
+  const downFlash = useChangeFlash(downText, settled);
   const team = (k: TeamKey) => (
     <span className={`hud-team hud-team-${k}${view.offense === k ? ' has-ball' : ''}${view.you === k ? ' is-you' : ''}`}>
       <span className="hud-ball" aria-hidden="true">
@@ -26,7 +32,7 @@ export function Hud({ view, names, seconds }: Props) {
     <header className="hud" aria-label="Placar">
       <div className="hud-board">
         {team('A')}
-        <span className="hud-scores">
+        <span className={`hud-scores${scoreFlash ? ' is-changed' : ''}`}>
           <strong className="hud-digit">{view.score.A}</strong>
           <span className="hud-x" aria-hidden="true">
             ×
@@ -37,7 +43,7 @@ export function Hud({ view, names, seconds }: Props) {
       </div>
       <div className="hud-segments">
         <span className="hud-seg">{formatPossession(view)}</span>
-        <span className="hud-seg hud-down">{formatDown(view.field, view.conversionAttempt)}</span>
+        <span className={`hud-seg hud-down${downFlash ? ' is-changed' : ''}`}>{downText}</span>
         <span className="hud-seg">Bola na {formatBallOn(view.field.ballOn)}</span>
         <span className={`hud-seg hud-side hud-side-${side}`}>Você: {view.side === 'offense' ? 'Ataque' : 'Defesa'}</span>
         <span className={`hud-seg hud-timer${urgent ? ' is-urgent' : ''}`}>

@@ -163,6 +163,12 @@
   50% { opacity: 0.25; }
 }
 
+/* placar e down & distância piscam duas vezes (≈ 600 ms) quando mudam, já com a jogada assentada */
+@media (prefers-reduced-motion: no-preference) {
+  .hud-scores.is-changed,
+  .hud-down.is-changed { animation: hud-blink 0.3s steps(2, jump-none) 2; }
+}
+
 /* ================= aviso, campo e banner ================= */
 
 .match-field {
