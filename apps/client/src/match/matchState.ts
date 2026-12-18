@@ -1,9 +1,27 @@
-import type { GameEvent, Lineup, Phase, PlayerView, ReadResult, TeamKey } from '@pfl/engine';
+import type { GameEvent, Lineup, Phase, PlayerView, ReadResult, RhythmView, TeamKey } from '@pfl/engine';
 import { BASIC_DEFENSE_IDS, BASIC_OFFENSE_IDS, SPECIAL_IDS, findCard } from '@pfl/engine';
 import type { EndMessage, ErrorMessage, PhaseMessage, ResultMessage, RevealMessage, RoomStatus } from '@pfl/protocol';
 import { narrate, type NarrationContext, type NarrationLine } from './narration';
 import { buildTimeline, timelineDuration, type AnimStep } from './timeline';
 import { secondsLeft } from '../lib/format';
+
+export interface Aura {
+  team: TeamKey;
+  side: 'offense' | 'defense';
+  id: number;
+}
+
+/** Capitães em zona dos dois times. O campo filtra pelo time que está de fato em cada lado. */
+export function aurasFrom(r: RhythmView): Aura[] {
+  const auras: Aura[] = [];
+  for (const team of ['A', 'B'] as const) {
+    for (const side of ['offense', 'defense'] as const) {
+      const c = r.captains[team][side];
+      if (c?.inZone) auras.push({ team, side, id: c.species });
+    }
+  }
+  return auras;
+}
 
 /** O que o campo mostra: posição da bola e quem está em cada vaga. */
 export interface Stage {
@@ -13,6 +31,8 @@ export interface Stage {
   yardsToGo: number;
   lineups: { offense: Lineup; defense: Lineup };
   fatigue: Record<TeamKey, Record<number, number>>;
+  /** capitães em zona, para a aura (ritmo); opcional para não quebrar os estágios existentes */
+  auras?: Aura[];
 }
 
 /** Animação de um match:result; `stage` é o snapshot pré-jogada. */
@@ -21,6 +41,8 @@ export interface Animation {
   events: GameEvent[];
   steps: AnimStep[];
   stage: Stage;
+  /** ritmo anterior à jogada: o HUD o mostra até a animação acabar */
+  rhythmBefore: RhythmView | null;
   startedAt: number;
   endsAt: number;
 }
@@ -105,6 +127,7 @@ export function stageFromView(view: PlayerView, prev: Stage | null): Stage {
       defense: isEmpty(view.lineups.defense) ? kept.defense : view.lineups.defense,
     },
     fatigue: view.fatigue,
+    auras: aurasFrom(view.rhythm),
   };
 }
 
@@ -132,7 +155,12 @@ const contextOf = (s: MatchClientState): NarrationContext => ({
   possessionsPerTeam: s.view?.possessionsPerTeam ?? 6,
 });
 const appendLog = (log: NarrationLine[], lines: NarrationLine[]) => (lines.length ? [...log, ...lines].slice(-MAX_LOG) : log);
-const revealKey = (turnId: number, e: GameEvent) => `${turnId}:${e.t}`;
+const revealKey = (turnId: number, e: GameEvent) =>
+  e.t === 'TIMEOUT_CALLED'
+    ? `${turnId}:${e.t}:${e.team}`
+    : e.t === 'ZONE_EXIT'
+      ? `${turnId}:${e.t}:${e.team}:${e.side}`
+      : `${turnId}:${e.t}`;
 
 export function matchReducer(s: MatchClientState, input: MatchInput): MatchClientState {
   switch (input.type) {
@@ -166,7 +194,10 @@ export function matchReducer(s: MatchClientState, input: MatchInput): MatchClien
         ...s,
         seq,
         lastResultTurn: msg.turnId,
-        animation: { seq, events: msg.events, steps, stage: pre, startedAt: now, endsAt: now + timelineDuration(steps) },
+        animation: {
+          seq, events: msg.events, steps, stage: pre, rhythmBefore: s.view?.rhythm ?? null,
+          startedAt: now, endsAt: now + timelineDuration(steps),
+        },
         reveal: revealFrom(msg.events) ?? s.reveal,
         log: appendLog(s.log, narrate(msg.events, contextOf(s))),
         view: newer ? msg.view : s.view,

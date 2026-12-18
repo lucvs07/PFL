@@ -1,4 +1,4 @@
-import type { PlayerView, Team } from '@pfl/engine';
+import type { PlayerView, RhythmView, Team } from '@pfl/engine';
 
 /**
  * Cópia do time válido do Plano 1 (packages/engine/test/fixtures.ts), custo 72.
@@ -51,6 +51,19 @@ export function testTeam(name = 'Kanto Thunder'): Team {
   };
 }
 
+/** Ritmo neutro e sem capitães; os testes sobrescrevem só o que importa. */
+export function makeRhythm(overrides: Partial<RhythmView> = {}): RhythmView {
+  return {
+    momentum: 0,
+    dominant: null,
+    tier: 0,
+    timeouts: { A: 2, B: 2 },
+    calledThisSnap: { A: false, B: false },
+    captains: { A: { offense: null, defense: null }, B: { offense: null, defense: null } },
+    ...overrides,
+  };
+}
+
 /** PlayerView mínima e válida; os testes sobrescrevem só o que importa. */
 export function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
   return {
@@ -75,14 +88,7 @@ export function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
     opponentHasChosen: false,
     fatigue: { A: {}, B: {} },
     canEditDepth: false,
-    rhythm: {
-      momentum: 0,
-      dominant: null,
-      tier: 0,
-      timeouts: { A: 2, B: 2 },
-      calledThisSnap: { A: false, B: false },
-      captains: { A: { offense: null, defense: null }, B: { offense: null, defense: null } },
-    },
+    rhythm: makeRhythm(),
     ...overrides,
   };
 }

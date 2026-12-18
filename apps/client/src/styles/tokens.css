@@ -41,6 +41,10 @@
   --read-neutral: var(--gbc-muted);
   --read-wrong: var(--gbc-red-text);
 
+  /* Ritmo da partida (medidor, zona dos capitães): amarelo sobre tinta, tinta sobre amarelo */
+  --pulse: var(--gbc-yellow);
+  --pulse-ink: var(--gbc-ink);
+
   --type-normal: #a8a878;
   --type-fire: #f08030;
   --type-water: #6890f0;
