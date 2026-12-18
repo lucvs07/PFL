@@ -7,6 +7,7 @@ import { applyTint, arcPoint, blockPlan, clampTextX, clampX, clashFx, driftSign,
 import { fxFor, panTarget, type BurstPlan, type FxAnchor, type ZoomPlan } from './fx';
 import { AURA_FRAME_MS, AURA_KEYS, CLASH_BANNER, hasAura, pulseBannerText, zoneBannerText } from './zoneFx';
 import { speciesName } from '../lib/names';
+import { perkInfo } from '../lib/perks';
 import {
   BAR_HEIGHT, BAR_WIDTH, FIELD_HEIGHT, FIELD_WIDTH, LOS_Y, PLATE_HEIGHT, PX_PER_YARD, SPRITE_SIZE, clampY, fatigueColor, fatigueRatio, plateText, slotPoint,
   visibleYardLines, yardLineY,
@@ -97,6 +98,7 @@ export class FieldScene extends Phaser.Scene {
   private auraEvent: Phaser.Time.TimerEvent | null = null;
   private ball!: Phaser.GameObjects.Image;
   private banner!: Phaser.GameObjects.Text;
+  private bannerSub!: Phaser.GameObjects.Text;
 
   constructor() {
     super('field');
@@ -118,6 +120,11 @@ export class FieldScene extends Phaser.Scene {
     this.ball = this.add.image(FIELD_WIDTH / 2, LOS_Y, BALL_KEY).setDepth(20).setVisible(false);
     this.banner = this.add
       .text(FIELD_WIDTH / 2, FIELD_HEIGHT / 2, '', { ...TEXT_STYLE, fontSize: '18px', strokeThickness: 6, align: 'center' })
+      .setOrigin(0.5)
+      .setDepth(40)
+      .setVisible(false);
+    this.bannerSub = this.add
+      .text(FIELD_WIDTH / 2, FIELD_HEIGHT / 2 + 18, '', { ...TEXT_STYLE, fontSize: '9px', strokeThickness: 4, align: 'center' })
       .setOrigin(0.5)
       .setDepth(40)
       .setVisible(false);
@@ -233,6 +240,7 @@ export class FieldScene extends Phaser.Scene {
     for (const obj of this.transient) obj.destroy();
     this.transient = [];
     this.banner.setVisible(false);
+    this.bannerSub.setVisible(false);
     this.drawField(stage);
     this.clearPlayers();
     if (!stage) {
@@ -382,10 +390,20 @@ export class FieldScene extends Phaser.Scene {
   }
 
   /** Faixa de texto no centro do campo. `d` é a duração já zerada com movimento reduzido. */
-  private showBanner(text: string, color: string, duration: number, d: number, fontSize = '18px'): void {
+  private showBanner(text: string, color: string, duration: number, d: number, fontSize = '18px', sub?: string): void {
     this.banner.setText(text).setColor(color).setFontSize(fontSize).setScale(0.6).setAlpha(1).setVisible(true);
-    this.tweens.add({ targets: this.banner, scale: 1, duration: this.reduced ? 0 : Math.min(250, d / 2), ease: 'Back.easeOut' });
-    this.time.delayedCall(duration, () => this.banner.setVisible(false));
+    const tweenDur = this.reduced ? 0 : Math.min(250, d / 2);
+    this.tweens.add({ targets: this.banner, scale: 1, duration: tweenDur, ease: 'Back.easeOut' });
+    if (sub) {
+      this.bannerSub.setText(sub).setColor(color).setScale(0.6).setAlpha(1).setVisible(true);
+      this.tweens.add({ targets: this.bannerSub, scale: 1, duration: tweenDur, ease: 'Back.easeOut' });
+    } else {
+      this.bannerSub.setVisible(false);
+    }
+    this.time.delayedCall(duration, () => {
+      this.banner.setVisible(false);
+      this.bannerSub.setVisible(false);
+    });
   }
 
   private floatText(x: number, y: number, text: string, color: string, fontSize = 10): void {
@@ -678,7 +696,8 @@ export class FieldScene extends Phaser.Scene {
         const p = this.player(step.side, step.species);
         if (step.enter) {
           if (p) this.addAura(p);
-          this.showBanner(zoneBannerText(speciesName(step.species)), '#f8d030', step.duration, d, '12px');
+          const perk = step.xFactor ? perkInfo(step.xFactor).name : undefined;
+          this.showBanner(zoneBannerText(speciesName(step.species)), '#f8d030', step.duration, d, '12px', perk);
         } else if (p?.aura) {
           p.aura.destroy();
           p.aura = undefined;

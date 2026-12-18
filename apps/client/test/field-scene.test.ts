@@ -652,6 +652,8 @@ describe('FieldScene: zona e ritmo', () => {
     t.scene.sync(withAura(), { seq: 1, stage: stage(), steps });
     for (const d of t.delayed.splice(0)) d.fn();
     expect(bannerTexts()).toEqual(['NA ZONA: ABRA', 'CHOQUE DE CAPITÃES', 'CALDEIRÃO HOSTIL']);
+    const bannerSub = t.created.filter((c) => c.kind === 'text' && c.args[2] === '')[1]!;
+    expect(bannerSub.calls.filter((c) => c.method === 'setText').map((c) => c.args[0])).toEqual(['Telepathic Pocket']);
     // a entrada na zona acende a aura do capitão que ainda não tinha
     expect(auraImages()).toHaveLength(1);
   });

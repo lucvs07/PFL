@@ -38,6 +38,28 @@ describe('<TimeoutButton>', () => {
     expect(onTimeout).not.toHaveBeenCalled();
   });
 
+  it('desarma ao clicar ou tocar fora', () => {
+    const onTimeout = vi.fn();
+    render(<TimeoutButton view={view()} animating={false} onTimeout={onTimeout} />);
+    const button = screen.getByRole('button');
+    fireEvent.click(button);
+    expect(button.textContent).toBe('Confirmar timeout?');
+    fireEvent.pointerDown(document.body);
+    expect(button.textContent).toBe('Timeout (2)');
+    fireEvent.click(button);
+    expect(onTimeout).not.toHaveBeenCalled();
+  });
+
+  it('mostra o efeito ao focar o botão habilitado e esconde ao sair do foco', () => {
+    render(<TimeoutButton view={view({ rhythm: makeRhythm({ momentum: -70, dominant: 'B', tier: 1 }) })} animating={false} onTimeout={() => {}} />);
+    const button = screen.getByRole('button');
+    expect(screen.queryByText('Corta o momentum dele pela metade.')).toBeNull();
+    fireEvent.focus(button);
+    expect(screen.getByText('Corta o momentum dele pela metade.')).toBeTruthy();
+    fireEvent.blur(button);
+    expect(screen.queryByText('Corta o momentum dele pela metade.')).toBeNull();
+  });
+
   it('explica o efeito quando o adversário lidera', () => {
     render(<TimeoutButton view={view({ rhythm: makeRhythm({ momentum: -70, dominant: 'B', tier: 1 }) })} animating={false} onTimeout={() => {}} />);
     fireEvent.click(screen.getByRole('button'));

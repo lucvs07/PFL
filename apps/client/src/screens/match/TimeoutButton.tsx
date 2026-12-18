@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@pfl/engine';
 import { timeoutState } from '../../rhythm/viewModel';
 import './match.css';
@@ -16,11 +16,20 @@ interface Props {
 export function TimeoutButton({ view, animating, onTimeout }: Props) {
   const state = timeoutState(view, animating);
   const [armed, setArmed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!armed) return;
     const id = setTimeout(() => setArmed(false), ARM_MS);
-    return () => clearTimeout(id);
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setArmed(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [armed]);
   useEffect(() => {
     if (!state.enabled) setArmed(false);
@@ -38,12 +47,19 @@ export function TimeoutButton({ view, animating, onTimeout }: Props) {
 
   const left = view.rhythm.timeouts[view.you];
   return (
-    <div className="timeout">
-      <button type="button" className={`btn btn-small${armed ? ' is-armed' : ''}`} aria-disabled={!state.enabled || undefined} onClick={click}>
+    <div className="timeout" ref={wrapRef}>
+      <button
+        type="button"
+        className={`btn btn-small${armed ? ' is-armed' : ''}`}
+        aria-disabled={!state.enabled || undefined}
+        onClick={click}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
         {armed ? 'Confirmar timeout?' : `Timeout (${left})`}
       </button>
       {!state.enabled && <span className="muted timeout-note">{state.reason}</span>}
-      {state.enabled && armed && <span className="timeout-note">{state.effect}</span>}
+      {state.enabled && (armed || focused) && <span className="timeout-note">{state.effect}</span>}
     </div>
   );
 }

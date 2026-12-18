@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cssFiles, stripComments, ungatedAnimations } from './css-helpers';
 
 /** Keyframes desta entrega: todos só podem ser usados dentro de prefers-reduced-motion: no-preference. */
-const NEW_KEYFRAMES = ['stat-grow', 'hand-in', 'reveal-pulse', 'reveal-fade', 'screen-enter', 'vt-in', 'vt-out'];
+const NEW_KEYFRAMES = ['stat-grow', 'hand-in', 'reveal-pulse', 'reveal-fade', 'screen-enter', 'vt-in', 'vt-out', 'hostile-shake'];
 
 describe('ungatedAnimations (o próprio detector)', () => {
   it('aceita animation dentro de no-preference', () => {

@@ -6,7 +6,6 @@ import type { BuilderAction } from '../../builder/builderState';
 import type { TeamDraft } from '../../builder/draft';
 import { perkInfo } from '../../lib/perks';
 import { POSITION_LABELS, speciesName } from '../../lib/names';
-import { useArrowNav } from '../../app/useArrowNav';
 import './builder.css';
 
 interface Props {
@@ -20,15 +19,13 @@ const WHO: Record<ZoneSide, string> = { offense: 'Quem lidera o ataque?', defens
 function Side({ side, draft, dispatch }: Props & { side: ZoneSide }) {
   const perks = side === 'offense' ? OFFENSE_PERKS : DEFENSE_PERKS;
   const current = draft.captains?.[side] ?? null;
-  const nav = useArrowNav<HTMLDivElement>();
-  const who = useArrowNav<HTMLDivElement>();
   const choose = (captain: Captain | null) => dispatch({ type: 'SET_CAPTAIN', side, captain });
   const candidates = current ? candidatesFor(draft.depth, current.xFactor) : [];
 
   return (
     <section className="panel captains-side">
       <h3 id={`captains-${side}`}>{TITLES[side]}</h3>
-      <div role="radiogroup" aria-label={TITLES[side]} className="captains-list" ref={nav.ref} onKeyDown={nav.onKeyDown}>
+      <div role="radiogroup" aria-label={TITLES[side]} className="captains-list">
         <label className="perk-option">
           <input type="radio" name={`captain-${side}`} checked={current === null} onChange={() => choose(null)} />
           <span className="perk-name">Sem capitão</span>
@@ -57,7 +54,7 @@ function Side({ side, draft, dispatch }: Props & { side: ZoneSide }) {
         })}
       </div>
       {current && candidates.length > 0 && (
-        <div role="radiogroup" aria-label={WHO[side]} className="captains-who" ref={who.ref} onKeyDown={who.onKeyDown}>
+        <div role="radiogroup" aria-label={WHO[side]} className="captains-who">
           <p className="muted">{WHO[side]}</p>
           {candidates.map((id) => (
             <label key={id} className="who-option">
