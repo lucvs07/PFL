@@ -19,6 +19,13 @@ Novos documentos seguem `kebab-case` minúsculo sem acentos nem espaços, preser
 
 ---
 
+## Especificações visuais e de interação (`docs/design/`)
+
+- [2026-12-18-replay-historico-ui.md](design/2026-12-18-replay-historico-ui.md): Issue [#13](https://github.com/lucvs07/PFL/issues/13): decisão visual do painel expansível "Histórico e replays" na `HomeScreen`, fluxo de importação/estados, cabeçalho da tela `REPLAY`, contraste AA e mobile `390×800`.
+- [2026-12-18-draft-snake-ui.md](design/2026-12-18-draft-snake-ui.md): Issue [#9](https://github.com/lucvs07/PFL/issues/9): especificação visual do seletor de modo no Lobby, `DraftScreen` (desktop e abas mobile `390×800`), tela `BUILD` integrada aos Capitães/X-Factors (`#16`) e QA de acessibilidade (substitui a antiga Task 11 `/impeccable`).
+
+---
+
 ## Pastas padronizadas (criadas sob demanda)
 
 | Pasta | Finalidade | Padrão de nome |
