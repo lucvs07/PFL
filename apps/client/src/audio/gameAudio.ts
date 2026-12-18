@@ -1,8 +1,9 @@
 // Decisões puras do que tocar a partir do estado do jogo. O hook useGameAudio só as aplica.
-import type { GameEvent, TeamKey } from '@pfl/engine';
+import type { GameEvent, PlayerView, TeamKey } from '@pfl/engine';
 import type { Screen } from '../app/screen';
 import { revealFrom, type PanelMode } from '../match/matchState';
 import type { AnimStep } from '../match/timeline';
+import { pressureFor } from '../rhythm/viewModel';
 import { cuesFor, readCue, type Cue, type TimedCue } from './cues';
 import type { JingleName, MusicName } from './engine';
 
@@ -69,4 +70,27 @@ export function shouldSoundReplay(seq: number): boolean {
 /** Toca ao entrar numa etapa em que o jogador precisa escolher. */
 export function turnStartCue(prev: PanelMode | null, next: PanelMode): Cue | null {
   return next.startsWith('PICK_') && prev !== next ? 'turn-start' : null;
+}
+
+/** Intervalo do batimento sob o nível 2 do pulse. */
+export const HEARTBEAT_MS = 1200;
+/** Fator da música quando o jogador está no nível 2, pressionado. */
+export const DUCK_PRESSED_TIER_2 = 0.55;
+
+/** Batimento: pressionado no nível 2, enquanto o jogador ainda precisa escolher. */
+export function heartbeatActive(view: PlayerView | null, mode: PanelMode | null): boolean {
+  if (!view || !mode || !mode.startsWith('PICK_')) return false;
+  const { tier, youPressed } = pressureFor(view.rhythm, view.you);
+  return youPressed && tier === 2;
+}
+
+export function duckFor(view: PlayerView | null): number {
+  if (!view) return 1;
+  const { tier, youPressed } = pressureFor(view.rhythm, view.you);
+  return youPressed && tier === 2 ? DUCK_PRESSED_TIER_2 : 1;
+}
+
+/** Um timeout foi chamado quando a soma dos timeouts restantes diminui. `prev` null = primeira leitura. */
+export function timeoutCalled(prev: number | null, next: number): boolean {
+  return prev !== null && next < prev;
 }

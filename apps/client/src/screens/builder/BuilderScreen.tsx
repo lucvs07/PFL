@@ -11,14 +11,16 @@ import { CapBar } from './CapBar';
 import { Pokedex } from './Pokedex';
 import { RosterPanel } from './RosterPanel';
 import { DeckEditor } from './DeckEditor';
+import { CaptainsEditor } from './CaptainsEditor';
 import { TeamCodePanel } from './TeamCodePanel';
 import { SuggestedTeams } from './SuggestedTeams';
 import './builder.css';
 
-type Tab = 'ROSTER' | 'DEPTH' | 'DECK' | 'CODE';
+type Tab = 'ROSTER' | 'DEPTH' | 'CAPTAINS' | 'DECK' | 'CODE';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'ROSTER', label: 'Elenco' },
   { id: 'DEPTH', label: 'Depth chart' },
+  { id: 'CAPTAINS', label: 'Capitães' },
   { id: 'DECK', label: 'Deck' },
   { id: 'CODE', label: 'Código' },
 ];
@@ -130,6 +132,7 @@ export function BuilderScreen({ onBack }: { onBack: () => void }) {
           <DepthChartEditor roster={draft.roster} depth={draft.depth} keepOnField={draft.keepOnField} onAction={dispatch} />
         </section>
       )}
+      {tab === 'CAPTAINS' && <CaptainsEditor draft={draft} dispatch={dispatch} />}
       {tab === 'DECK' && (
         <DeckEditor
           draft={draft}

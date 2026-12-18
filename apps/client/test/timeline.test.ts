@@ -149,3 +149,56 @@ describe('buildTimeline: momentos e hit-stop', () => {
     expect(timelineDuration(steps)).toBeLessThanOrEqual(TIMELINE_BUDGET_MS - HIT_STOP_MS);
   });
 });
+
+describe('buildTimeline: ritmo', () => {
+  const base = (extra: GameEvent[]) => play('basic_run', {}, extra);
+
+  it('ZONE_ENTER e ZONE_EXIT viram passos ZONE depois da jogada', () => {
+    const steps = buildTimeline(
+      base([
+        { t: 'ZONE_EXIT', team: 'B', side: 'defense', species: 66, cause: 'BIG_GAIN' },
+        { t: 'ZONE_ENTER', team: 'A', side: 'offense', species: 25, xFactor: 'OVERDRIVE_BREAKTHROUGH' },
+      ]),
+    );
+    expect(kinds(steps).slice(-2)).toEqual(['ZONE', 'ZONE']);
+    expect(steps.at(-2)).toMatchObject({ kind: 'ZONE', enter: false, species: 66, xFactor: null });
+    expect(steps.at(-1)).toMatchObject({ kind: 'ZONE', enter: true, species: 25, xFactor: 'OVERDRIVE_BREAKTHROUGH', team: 'A', side: 'offense' });
+    expectWellFormed(steps);
+  });
+
+  it('ZONE_CLASH vira um passo próprio', () => {
+    const steps = buildTimeline(base([{ t: 'ZONE_CLASH', offense: 63, defense: 66 }]));
+    expect(steps.at(-1)).toMatchObject({ kind: 'ZONE_CLASH', offense: 63, defense: 66 });
+  });
+
+  it('PULSE só aparece quando o nível sobe em relação ao anterior', () => {
+    const rise = buildTimeline(base([{ t: 'PULSE_TIER', dominant: 'A', tier: 1 }]), 0);
+    expect(rise.at(-1)).toMatchObject({ kind: 'PULSE', tier: 1, dominant: 'A' });
+    expect(kinds(buildTimeline(base([{ t: 'PULSE_TIER', dominant: 'A', tier: 1 }]), 2))).not.toContain('PULSE');
+    expect(kinds(buildTimeline(base([{ t: 'PULSE_TIER', dominant: null, tier: 0 }]), 1))).not.toContain('PULSE');
+    expect(kinds(buildTimeline(base([{ t: 'PULSE_TIER', dominant: 'A', tier: 2 }]), 1))).toContain('PULSE');
+  });
+
+  it('dentro da mesma lista o nível acompanha as subidas', () => {
+    const steps = buildTimeline(
+      base([
+        { t: 'PULSE_TIER', dominant: 'A', tier: 1 },
+        { t: 'PULSE_TIER', dominant: 'A', tier: 2 },
+      ]),
+    );
+    expect(steps.filter((s) => s.kind === 'PULSE')).toHaveLength(2);
+  });
+
+  it('o pior caso (touchdown, zona, clash e pulse) cabe no orçamento', () => {
+    const steps = buildTimeline(
+      play('electric_thunder_screen', { yards: 40 }, [
+        { t: 'ZONE_ENTER', team: 'A', side: 'offense', species: 25, xFactor: 'OVERDRIVE_BREAKTHROUGH' },
+        { t: 'ZONE_CLASH', offense: 25, defense: 66 },
+        { t: 'PULSE_TIER', dominant: 'A', tier: 2 },
+        { t: 'TOUCHDOWN', team: 'A' },
+      ]),
+    );
+    expect(kinds(steps)).toEqual(expect.arrayContaining(['ZONE', 'ZONE_CLASH', 'PULSE', 'BANNER']));
+    expectWellFormed(steps);
+  });
+});

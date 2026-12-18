@@ -169,6 +169,185 @@
   .hud-down.is-changed { animation: hud-blink 0.3s steps(2, jump-none) 2; }
 }
 
+/* ================= ritmo: medidor e fichas dos capitães ================= */
+.hud-pulse {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-top: 3px solid var(--gbc-paper);
+}
+
+.pulse-end {
+  min-width: 2ch;
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  color: var(--gbc-paper);
+}
+.pulse-end-A { text-align: right; }
+
+/* 40 células de 5 pontos; o zero fica no centro. Os cortes entre células são tinta, sem blur. */
+.pulse-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 14px;
+  background: var(--gbc-border);
+  border: 2px solid var(--gbc-paper);
+}
+
+.pulse-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(2.5% - 2px),
+    var(--gbc-ink) calc(2.5% - 2px),
+    var(--gbc-ink) 2.5%
+  );
+}
+
+.pulse-half {
+  background: var(--pulse);
+  transform: scaleX(var(--r, 0));
+}
+.pulse-half-A { transform-origin: right center; }
+.pulse-half-B { transform-origin: left center; }
+
+/* limiares 50 e 80 (marcas mais altas) de cada lado */
+.pulse-notch {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--gbc-paper);
+}
+.pulse-notch.is-tier-2-mark { top: -6px; bottom: -6px; width: 3px; }
+
+/* nível 2: padrão listrado e trilha tracejada (o nível não depende só de cor) */
+.hud-pulse.is-tier-2 .pulse-track { border-style: dashed; }
+.hud-pulse.is-tier-2 .pulse-half {
+  background: repeating-linear-gradient(45deg, var(--pulse) 0 4px, var(--gbc-ink) 4px 6px);
+}
+.hud-pulse.is-pressed-you .pulse-status { color: var(--pulse); }
+
+.pulse-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-body-sm);
+  line-height: 1.4;
+  color: var(--gbc-paper);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-half { transition: transform 300ms steps(6); }
+}
+
+.zone-strip {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.zone-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.zone-group-B { margin-left: auto; }
+
+.zone-item { min-width: 0; }
+
+.zone-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--hit-min);
+  padding: 2px var(--space-1);
+  background: var(--gbc-ink);
+  color: var(--gbc-paper);
+  border: 3px solid var(--gbc-paper);
+  font-family: var(--font-body);
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+
+.zone-chip.is-in-zone { background: var(--pulse); color: var(--pulse-ink); border-color: var(--pulse-ink); }
+.zone-role { font-family: var(--font-display); font-size: var(--fs-xs); }
+.zone-role-full { display: none; }
+.zone-pips { letter-spacing: 2px; }
+.zone-perk { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.zone-tip {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: var(--space-2);
+  width: min(280px, calc(100% - 2 * var(--space-2)));
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--gbc-ink);
+  color: var(--gbc-paper);
+  border: var(--border);
+  box-shadow: var(--shadow);
+  font-family: var(--font-body);
+  font-size: var(--fs-body-sm);
+  line-height: 1.45;
+}
+.zone-tip-B { left: auto; right: var(--space-2); }
+.zone-tip p { margin: 0 0 var(--space-1); }
+.zone-tip-title { margin: 0 0 var(--space-1); font-family: var(--font-display); font-size: var(--fs-xs); color: var(--gbc-yellow); }
+.zone-tip-actions { display: none; margin-top: var(--space-2); }
+.zone-tip-close { min-height: var(--hit-min); }
+
+@media (hover: none) {
+  .zone-tip {
+    position: fixed;
+    top: auto;
+    right: max(var(--space-2), env(safe-area-inset-right));
+    bottom: max(var(--space-2), env(safe-area-inset-bottom));
+    left: max(var(--space-2), env(safe-area-inset-left));
+    width: auto;
+    max-width: none;
+    max-height: 60dvh;
+    overflow-y: auto;
+    margin-top: 0;
+    z-index: 70;
+  }
+  .zone-tip-B {
+    left: max(var(--space-2), env(safe-area-inset-left));
+    right: max(var(--space-2), env(safe-area-inset-right));
+  }
+  .zone-tip-actions { display: flex; }
+}
+
+/* tremor curto no início do PLAYCALL de quem está no nível 2 do pulse (uma rajada, nunca contínuo) */
+@media (prefers-reduced-motion: no-preference) {
+  .match-field.hostile-shake { animation: hostile-shake 240ms steps(4, end) 1; }
+}
+
+@keyframes hostile-shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+  75% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+
 /* ================= aviso, campo e banner ================= */
 
 .match-field {
@@ -348,6 +527,10 @@
   gap: var(--space-2);
   padding: var(--space-3);
 }
+
+.timeout { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.timeout .btn.is-armed { background: var(--pulse); color: var(--pulse-ink); }
+.timeout-note { font-family: var(--font-body); font-size: var(--fs-body-sm); }
 
 .match-panel-title {
   margin: 0;
@@ -531,6 +714,11 @@
 /* ================= a partir de 600px: HUD, mão e escolhas mais largos ================= */
 @media (min-width: 600px) {
   .hud-board { gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+  .zone-group { gap: var(--space-2); }
+  .zone-chip { gap: var(--space-2); padding: 2px var(--space-2); }
+  .zone-role-short { display: none; }
+  .zone-role-full { display: inline; }
+  .zone-perk { display: inline; }
   .hud-team { font-size: var(--fs-md); }
   .hud-digit { font-size: 28px; }
   .hud-seg { padding: var(--space-1) var(--space-3); }

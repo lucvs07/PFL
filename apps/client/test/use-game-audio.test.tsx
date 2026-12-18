@@ -7,7 +7,7 @@ import type { EndMessage, RoomState } from '@pfl/protocol';
 import type { Screen } from '../src/app/screen';
 import { useGameAudio } from '../src/audio/useGameAudio';
 import { initialMatchState, matchReducer, type MatchClientState, type MatchInput } from '../src/match/matchState';
-import { makeView } from './fixtures';
+import { makeRhythm, makeView } from './fixtures';
 
 const fake = vi.hoisted(() => ({
   unlock: vi.fn(),
@@ -19,6 +19,7 @@ const fake = vi.hoisted(() => ({
   setVolume: vi.fn(),
   setMuted: vi.fn(),
   setHidden: vi.fn(),
+  setDuck: vi.fn(),
   getState: vi.fn(),
   subscribe: vi.fn(),
 }));
@@ -158,5 +159,43 @@ describe('useGameAudio: aviso de vez e erros', () => {
     fake.play.mockClear();
     mount(props({ notice: 'Sem resposta do servidor.' }));
     expect(fake.play).toHaveBeenCalledWith('ui-error');
+  });
+});
+
+describe('useGameAudio: ritmo', () => {
+  const pressedView = (over = {}) =>
+    makeView({
+      you: 'A', phase: 'PLAYCALL', formation: 'PISTOL', package: 'BASE', turnId: 3,
+      rhythm: makeRhythm({ momentum: -90, dominant: 'B', tier: 2 }), ...over,
+    });
+  const matchWith = (over = {}) => apply(phase(pressedView(over)));
+
+  it('abafa a música e toca o batimento enquanto o jogador pressionado escolhe', () => {
+    vi.useFakeTimers();
+    try {
+      mount(props({ screen: 'MATCH', room: room('A'), match: matchWith({ yourCard: null }) }));
+      expect(fake.setDuck).toHaveBeenCalledWith(0.55);
+      expect(fake.play).toHaveBeenCalledWith('heartbeat');
+      const first = fake.play.mock.calls.filter(([c]) => c === 'heartbeat').length;
+      vi.advanceTimersByTime(2500);
+      expect(fake.play.mock.calls.filter(([c]) => c === 'heartbeat').length).toBeGreaterThan(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sem pressão, a música volta ao normal e não há batimento', () => {
+    mount(props({ screen: 'MATCH', room: room('A'), match: apply(phase({ phase: 'PLAYCALL' })) }));
+    expect(fake.setDuck).toHaveBeenLastCalledWith(1);
+    expect(fake.play).not.toHaveBeenCalledWith('heartbeat');
+  });
+
+  it('toca o som de timeout quando a soma dos timeouts diminui', () => {
+    const before = apply(phase({ phase: 'FORMATION' }));
+    const { rerender } = mount(props({ screen: 'MATCH', room: room('A'), match: before }));
+    fake.play.mockClear();
+    const after = matchReducer(before, phase({ phase: 'FORMATION', turnId: 1, rhythm: makeRhythm({ timeouts: { A: 2, B: 1 } }) }));
+    rerender(props({ screen: 'MATCH', room: room('A'), match: after }));
+    expect(fake.play).toHaveBeenCalledWith('timeout');
   });
 });

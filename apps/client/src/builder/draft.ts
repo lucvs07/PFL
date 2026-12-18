@@ -1,4 +1,4 @@
-import type { Team } from '@pfl/engine';
+import type { Captains, Team } from '@pfl/engine';
 
 /** Time em montagem: igual a Team, mas o especialista pode faltar. */
 export interface TeamDraft {
@@ -9,6 +9,7 @@ export interface TeamDraft {
   keepOnField: number[];
   offenseDeck: string[];
   defenseDeck: string[];
+  captains?: Captains;
 }
 
 export function emptyDraft(name = 'Meu time'): TeamDraft {
@@ -25,6 +26,7 @@ export function draftFromTeam(team: Team): TeamDraft {
     keepOnField: copy.keepOnField,
     offenseDeck: copy.offenseDeck,
     defenseDeck: copy.defenseDeck,
+    ...(copy.captains ? { captains: copy.captains } : {}),
   };
 }
 
@@ -39,5 +41,6 @@ export function draftToTeam(draft: TeamDraft): Team | null {
     keepOnField: copy.keepOnField,
     offenseDeck: copy.offenseDeck,
     defenseDeck: copy.defenseDeck,
+    ...(copy.captains ? { captains: copy.captains } : {}),
   };
 }

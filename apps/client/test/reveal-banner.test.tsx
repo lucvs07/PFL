@@ -87,6 +87,7 @@ describe('<RevealBanner> carta jogada', () => {
         endsAt: 1000,
         steps: [],
         stage: { turnId: 1, offenseTeam: 'A', ballOn: 50, yardsToGo: 10, lineups: { offense: {}, defense: {} }, fatigue: { A: {}, B: {} } },
+        rhythmBefore: null,
       },
     };
     const side = revealSide(state, postTurnoverView);

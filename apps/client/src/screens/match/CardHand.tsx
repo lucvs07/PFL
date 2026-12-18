@@ -10,10 +10,11 @@ interface Props {
   view: PlayerView;
   canPick: (cardId: string) => boolean;
   onPick: (cardId: string) => void;
+  fogKey?: string | null;
 }
 
 /** Mão de 5 + básicas (+ Punt/FG no 4º down). Não jogáveis ficam acinzentadas (view.playable). */
-export function CardHand({ view, canPick, onPick }: Props) {
+export function CardHand({ view, canPick, onPick, fogKey = null }: Props) {
   const { ref, onKeyDown } = useArrowNav<HTMLDivElement>();
   return (
     <div className="hand" role="group" aria-label="Cartas da mão" ref={ref} onKeyDown={onKeyDown}>
@@ -27,6 +28,7 @@ export function CardHand({ view, canPick, onPick }: Props) {
             card={card}
             badge={badge}
             enterIndex={i}
+            fogged={entry.key === fogKey}
             disabled={!canPick(entry.cardId)}
             onClick={(rect) => {
               if (rect) rememberPick(rect);

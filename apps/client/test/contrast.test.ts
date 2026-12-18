@@ -36,6 +36,8 @@ const PAIRS: [string, string, number, string][] = [
   ['gbc-paper', 'gbc-blue', 4.5, 'cartas do lado da defesa'],
   ['read-wrong', 'gbc-paper', 4.5, 'leitura errada'],
   ['read-neutral', 'gbc-paper', 4.5, 'leitura neutra'],
+  ['pulse', 'gbc-ink', 4.5, 'medidor de ritmo no HUD'],
+  ['pulse-ink', 'pulse', 4.5, 'ficha de capitão na zona'],
 ];
 
 describe('contraste AA dos tokens', () => {

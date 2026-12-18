@@ -7,6 +7,7 @@ export const CUES = [
   'kick', 'kick-good', 'kick-miss',
   'banner-good', 'banner-bad', 'banner-info', 'td',
   'reveal', 'read-good', 'read-neutral', 'read-bad', 'turn-start',
+  'zone-enter', 'zone-exit', 'zone-clash', 'pulse-1', 'pulse-2', 'timeout', 'heartbeat',
   'ui-click', 'ui-select', 'ui-error',
 ] as const;
 
@@ -43,6 +44,12 @@ function cueForStep(step: AnimStep): Cue | null {
       return 'turnover';
     case 'KICK':
       return step.good === null ? 'kick' : step.good ? 'kick-good' : 'kick-miss';
+    case 'ZONE':
+      return step.enter ? 'zone-enter' : 'zone-exit';
+    case 'ZONE_CLASH':
+      return 'zone-clash';
+    case 'PULSE':
+      return step.tier === 1 ? 'pulse-1' : 'pulse-2';
     case 'BANNER':
       if (step.text === TOUCHDOWN_BANNER) return 'td';
       return step.tone === 'good' ? 'banner-good' : step.tone === 'bad' ? 'banner-bad' : 'banner-info';

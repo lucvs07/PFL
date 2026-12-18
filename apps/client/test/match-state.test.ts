@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import type { GameEvent, PlayerView } from '@pfl/engine';
 import type { EndMessage } from '@pfl/protocol';
 import {
-  canSubmitCard, handEntries, initialMatchState, isAnimating, matchReducer, needsResync, panelMode, showEndScreen,
+  aurasFrom, canSubmitCard, handEntries, initialMatchState, isAnimating, matchReducer, needsResync, panelMode, showEndScreen,
   timerSeconds, type MatchClientState, type MatchInput,
 } from '../src/match/matchState';
-import { makeView, testTeam } from './fixtures';
+import { makeRhythm, makeView, testTeam } from './fixtures';
 
 const T0 = 1_000_000;
 const phase = (view: PlayerView, deadline = T0 + 5000): MatchInput => ({
@@ -193,5 +193,46 @@ describe('aba recarregada', () => {
 
   it('RESET volta ao estado inicial', () => {
     expect(matchReducer(untilResult(), { type: 'RESET' })).toEqual(initialMatchState());
+  });
+});
+
+describe('ritmo no estado da partida', () => {
+  const zoneRhythm = makeRhythm({
+    momentum: 55,
+    dominant: 'A',
+    tier: 1,
+    captains: {
+      A: { offense: { species: 63, xFactor: 'TELEPATHIC_POCKET', progress: 2, inZone: true }, defense: { species: 95, xFactor: 'INTIMIDATE_RUSH', progress: 1, inZone: false } },
+      B: { offense: null, defense: { species: 66, xFactor: 'ENFORCER_STOMP', progress: 2, inZone: true } },
+    },
+  });
+
+  it('aurasFrom lista só os capitães que estão na zona, com o time', () => {
+    expect(aurasFrom(zoneRhythm)).toEqual([
+      { team: 'A', side: 'offense', id: 63 },
+      { team: 'B', side: 'defense', id: 66 },
+    ]);
+    expect(aurasFrom(makeRhythm())).toEqual([]);
+  });
+
+  it('o estágio vem da view com as auras', () => {
+    const s = apply(phase(playcallView({ rhythm: zoneRhythm })));
+    expect(s.stage?.auras).toEqual(aurasFrom(zoneRhythm));
+  });
+
+  it('o RESULT guarda o ritmo anterior à jogada na animação', () => {
+    const before = makeRhythm({ momentum: 20 });
+    const after = makeRhythm({ momentum: 60, dominant: 'A', tier: 1 });
+    const s = apply(
+      phase(playcallView({ rhythm: before })),
+      result(1, playEvents, makeView({ turnId: 2, rhythm: after })),
+    );
+    expect(s.animation?.rhythmBefore).toEqual(before);
+    expect(s.view?.rhythm).toEqual(after);
+  });
+
+  it('sem view anterior, o ritmo anterior é null', () => {
+    const s = apply(result(1, playEvents, makeView({ turnId: 2 })));
+    expect(s.animation?.rhythmBefore).toBeNull();
   });
 });

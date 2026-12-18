@@ -13,6 +13,8 @@ interface Props {
   badge?: string;
   /** posição na mão: escalona a entrada (`--i` no CSS) */
   enterIndex?: number;
+  /** névoa tática (ritmo): os detalhes do tooltip ficam ocultos nesta jogada */
+  fogged?: boolean;
   /** recebe onde o tile estava na tela, para a carta "voar" da mão na revelação */
   onClick?: (rect: DOMRect | null) => void;
 }
@@ -20,7 +22,7 @@ interface Props {
 const isTouch = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
 
 /** Carta clicável com tooltip de requisitos, perfil e leitura. Desabilitada = acinzentada (spec 3.4). */
-export function CardTile({ card, disabled = false, selected = false, badge, enterIndex, onClick }: Props) {
+export function CardTile({ card, disabled = false, selected = false, badge, enterIndex, fogged = false, onClick }: Props) {
   const tipId = useId();
   const info = cardInfo(card);
   const tileRef = useRef<HTMLDivElement>(null);
@@ -76,24 +78,35 @@ export function CardTile({ card, disabled = false, selected = false, badge, ente
       </button>
       <div className="card-tooltip" role="tooltip" id={tipId}>
         <h4 className="card-tooltip-title">{info.name}</h4>
-        <p>
-          {info.category} · {info.origin}
-          {info.element ? ` · ${info.element}` : ''}
-        </p>
-        <p>Requisitos: {info.requirements.length ? info.requirements.join(' + ') : 'nenhum'}</p>
-        {info.profile.length > 0 && (
-          <ul>
-            {info.profile.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        )}
-        {info.reads.length > 0 && (
-          <ul>
-            {info.reads.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+        {fogged ? (
+          <>
+            <p className="card-fog" aria-hidden="true">
+              ░▒▓░▒▓░▒▓░▒▓
+            </p>
+            <p>Névoa tática: detalhes ocultos nesta jogada.</p>
+          </>
+        ) : (
+          <>
+            <p>
+              {info.category} · {info.origin}
+              {info.element ? ` · ${info.element}` : ''}
+            </p>
+            <p>Requisitos: {info.requirements.length ? info.requirements.join(' + ') : 'nenhum'}</p>
+            {info.profile.length > 0 && (
+              <ul>
+                {info.profile.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {info.reads.length > 0 && (
+              <ul>
+                {info.reads.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
         {/* só aparecem na folha de toque (ui.css): a folha cobre a carta, então ela mesma joga e fecha */}
         <div className="card-sheet-actions">

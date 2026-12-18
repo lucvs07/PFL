@@ -43,6 +43,8 @@ export interface Audio {
   setVolume(channel: Channel, value: number): void;
   setMuted(muted: boolean): void;
   setHidden(hidden: boolean): void;
+  /** 0 a 1: abafa só a música (ritmo: nível 2 do pulse). 1 = normal. */
+  setDuck(factor: number): void;
   getState(): AudioState;
   subscribe(listener: () => void): () => void;
 }
@@ -54,6 +56,7 @@ export function createAudio({ backend, storage, scores }: AudioDeps): Audio {
   let settings = loadSettings(storage);
   let unlocked = false;
   let hidden = false;
+  let duck = 1;
   let jingling = false;
   let wanted: MusicName | null = null;
   const listeners = new Set<() => void>();
@@ -71,7 +74,7 @@ export function createAudio({ backend, storage, scores }: AudioDeps): Audio {
   const applyGains = (rampSeconds: number) => {
     const g = gainsFor(settings);
     backend.setGain('master', g.master, rampSeconds);
-    backend.setGain('music', g.music, rampSeconds);
+    backend.setGain('music', g.music * duck, rampSeconds);
     backend.setGain('sfx', g.sfx, rampSeconds);
   };
 
@@ -143,6 +146,10 @@ export function createAudio({ backend, storage, scores }: AudioDeps): Audio {
       hidden = value;
       if (value) sequencer.pause();
       else sequencer.resume();
+    },
+    setDuck(factor) {
+      duck = Math.min(1, Math.max(0, factor));
+      if (unlocked) applyGains(0.2);
     },
     getState: () => state,
     subscribe(listener) {

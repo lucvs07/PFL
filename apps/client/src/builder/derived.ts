@@ -3,7 +3,7 @@ import {
   ALL_SPECIES, CARDS, SALARY_CAP, aptitude, canIncludeInDeck, findCard, speciesCost, validateTeam,
 } from '@pfl/engine';
 import { draftToTeam, type TeamDraft } from './draft';
-import { FORMATION_LABELS, PACKAGE_LABELS, displayName } from '../lib/names';
+import { FORMATION_LABELS, PACKAGE_LABELS, displayName, speciesName } from '../lib/names';
 
 export function draftCost(d: TeamDraft): number {
   const ids = d.specialist === null ? d.roster : [...d.roster, d.specialist];
@@ -73,6 +73,10 @@ export function draftErrors(d: TeamDraft): TeamError[] {
 }
 
 const cardName = (id: string | undefined): string => (id ? findCard(id)?.name ?? id : '?');
+const captainName = (detail: string): string => {
+  const id = Number(detail.split(':')[1]);
+  return Number.isInteger(id) ? speciesName(id) : '?';
+};
 
 export function teamErrorMessage(e: TeamError): string {
   const d = e.detail ?? '';
@@ -96,6 +100,8 @@ export function teamErrorMessage(e: TeamError): string {
       return `O depth chart não preenche a formação ${FORMATION_LABELS[d as FormationId] ?? d}.`;
     case 'PACKAGE_UNFILLABLE':
       return `O depth chart não preenche o pacote ${PACKAGE_LABELS[d as PackageId] ?? d}.`;
+    case 'CAPTAIN_NOT_IN_ROSTER': return `${captainName(d)} está como capitão, mas não está no elenco.`;
+    case 'XFACTOR_POSITION_MISMATCH': return `${captainName(d)} não joga na posição do X-Factor escolhido.`;
     default:
       return e.detail ? `${e.code}: ${e.detail}` : e.code;
   }

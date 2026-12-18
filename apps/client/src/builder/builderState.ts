@@ -1,6 +1,7 @@
-import type { CardSide } from '@pfl/engine';
-import { DECK_SIZE, MAX_COPIES, ROSTER_SIZE, canIncludeInDeck, findCard, hasSpecies } from '@pfl/engine';
+import type { Captain, CardSide, ZoneSide } from '@pfl/engine';
+import { DECK_SIZE, MAX_COPIES, PERKS, ROSTER_SIZE, canIncludeInDeck, findCard, hasSpecies } from '@pfl/engine';
 import type { TeamDraft } from './draft';
+import { candidatesFor, pruneCaptains } from './captains';
 import { applyDepthAction, pruneDepth, type DepthAction } from './depth';
 
 export const MAX_NAME_LENGTH = 24;
@@ -13,6 +14,7 @@ export type BuilderAction =
   | { type: 'SET_SPECIALIST'; id: number | null }
   | { type: 'DECK_ADD'; side: CardSide; cardId: string }
   | { type: 'DECK_REMOVE'; side: CardSide; cardId: string }
+  | { type: 'SET_CAPTAIN'; side: ZoneSide; captain: Captain | null }
   | DepthAction;
 
 /** Só cartas de tipo/assinatura do lado certo, liberadas pelo elenco (spec 3.4). */
@@ -33,14 +35,14 @@ const withDeck = (d: TeamDraft, side: CardSide, deck: string[]): TeamDraft =>
 /** Troca o elenco e remove do depth chart e dos decks o que deixou de ser válido. */
 function withRoster(d: TeamDraft, roster: number[]): TeamDraft {
   const pruned = pruneDepth({ depth: d.depth, keepOnField: d.keepOnField }, roster);
-  return {
+  return pruneCaptains({
     ...d,
     roster,
     depth: pruned.depth,
     keepOnField: pruned.keepOnField,
     offenseDeck: d.offenseDeck.filter((id) => isDeckCard(id, 'OFFENSE', roster)),
     defenseDeck: d.defenseDeck.filter((id) => isDeckCard(id, 'DEFENSE', roster)),
-  };
+  });
 }
 
 export function builderReducer(d: TeamDraft, a: BuilderAction): TeamDraft {
@@ -72,9 +74,20 @@ export function builderReducer(d: TeamDraft, a: BuilderAction): TeamDraft {
       if (index < 0) return d;
       return withDeck(d, a.side, [...deck.slice(0, index), ...deck.slice(index + 1)]);
     }
+    case 'SET_CAPTAIN': {
+      if (a.captain === null) {
+        if (!d.captains?.[a.side]) return d;
+        const rest = { ...d.captains, [a.side]: undefined };
+        return { ...d, captains: rest.offense || rest.defense ? rest : undefined };
+      }
+      const perk = PERKS[a.captain.xFactor];
+      if (!perk || perk.side !== a.side) return d;
+      if (!d.roster.includes(a.captain.species) || !candidatesFor(d.depth, a.captain.xFactor).includes(a.captain.species)) return d;
+      return { ...d, captains: { ...d.captains, [a.side]: a.captain } };
+    }
     default: {
       const next = applyDepthAction({ depth: d.depth, keepOnField: d.keepOnField }, d.roster, a);
-      return { ...d, depth: next.depth, keepOnField: next.keepOnField };
+      return pruneCaptains({ ...d, depth: next.depth, keepOnField: next.keepOnField });
     }
   }
 }
