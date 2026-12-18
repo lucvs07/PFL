@@ -9,6 +9,9 @@ interface Timed {
   duration: number;
 }
 
+/** Momento raro que o campo comemora com partículas e câmera (ver phaser/fx.ts). */
+export type Moment = 'TD' | 'END';
+
 export type AnimStep = Timed &
   (
     | { kind: 'SNAP' }
@@ -21,7 +24,7 @@ export type AnimStep = Timed &
     | { kind: 'SACK'; qb: number; by: number; yards: number }
     | { kind: 'TURNOVER'; by: number }
     | { kind: 'KICK'; distance: number; good: boolean | null }
-    | { kind: 'BANNER'; text: string; tone: 'good' | 'bad' | 'info' }
+    | { kind: 'BANNER'; text: string; tone: 'good' | 'bad' | 'info'; moment?: Moment }
   );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -29,6 +32,9 @@ type StepBody = DistributiveOmit<AnimStep, 'at' | 'duration'>;
 
 /** A animação precisa terminar antes do próximo timer (RESULT_ANIMATION_MS), com folga. */
 export const TIMELINE_BUDGET_MS = RESULT_ANIMATION_MS - 500;
+
+/** Pausa do CLASH (tempo real, somado ao passo). Há no máximo um CLASH por jogada, então a folga é fixa. */
+export const HIT_STOP_MS = 70;
 
 /** Texto do banner de touchdown; o áudio usa este valor para escolher o cue `td`. */
 export const TOUCHDOWN_BANNER = 'TOUCHDOWN!';
@@ -130,7 +136,7 @@ export function buildTimeline(events: readonly GameEvent[]): AnimStep[] {
         push({ kind: 'BANNER', text: 'FIRST DOWN!', tone: 'info' }, D.banner);
         break;
       case 'TOUCHDOWN':
-        push({ kind: 'BANNER', text: TOUCHDOWN_BANNER, tone: 'good' }, D.banner);
+        push({ kind: 'BANNER', text: TOUCHDOWN_BANNER, tone: 'good', moment: 'TD' }, D.banner);
         break;
       case 'SAFETY':
         push({ kind: 'BANNER', text: 'SAFETY!', tone: 'bad' }, D.banner);
@@ -148,14 +154,14 @@ export function buildTimeline(events: readonly GameEvent[]): AnimStep[] {
         }
         break;
       case 'OVERTIME':
-        push({ kind: 'BANNER', text: `PRORROGAÇÃO ${e.round}`, tone: 'info' }, D.banner);
+        push({ kind: 'BANNER', text: `PRORROGAÇÃO ${e.round}`, tone: 'info', moment: 'END' }, D.banner);
         break;
       case 'MATCH_END':
-        push({ kind: 'BANNER', text: 'FIM DE JOGO', tone: 'info' }, D.banner);
+        push({ kind: 'BANNER', text: 'FIM DE JOGO', tone: 'info', moment: 'END' }, D.banner);
         break;
       default:
         break;
     }
   }
-  return fitToBudget(steps, TIMELINE_BUDGET_MS);
+  return fitToBudget(steps, TIMELINE_BUDGET_MS - HIT_STOP_MS);
 }
