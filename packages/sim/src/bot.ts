@@ -145,8 +145,24 @@ function chooseConversion(k: BotKnowledge, rng: number): { action: Action; rng: 
   return { action: { type: 'CONVERSION', team: view.you, choice: r.item }, rng: r.rng };
 }
 
+/** Chance de o bot chamar timeout quando o rival domina e ele ainda pode. */
+const TIMEOUT_CHANCE = 0.5;
+
+/** Timeout do técnico: só entre os snaps, se o rival domina (pulse ≥ 1), há timeout e ainda não chamou no snap. */
+function chooseTimeout(k: BotKnowledge, rng: number): { action: Action; rng: number } | null {
+  const { view } = k;
+  const r = view.rhythm;
+  const opponent: TeamKey = view.you === 'A' ? 'B' : 'A';
+  const canCall = (view.phase === 'FORMATION' || view.phase === 'PACKAGE') && r.dominant === opponent && r.tier >= 1;
+  if (!canCall || r.timeouts[view.you] <= 0 || r.calledThisSnap[view.you]) return null;
+  const pick = weightedPick(['CALL', 'SKIP'] as const, [TIMEOUT_CHANCE, 1 - TIMEOUT_CHANCE], rng);
+  return pick.item === 'CALL' ? { action: { type: 'USE_TIMEOUT', team: view.you }, rng: pick.rng } : null;
+}
+
 /** Decide a partir apenas do que o jogador sabe. */
 export function botDecide(k: BotKnowledge, rng: number): { action: Action; rng: number } {
+  const timeout = chooseTimeout(k, rng);
+  if (timeout) return timeout;
   const { view } = k;
   switch (view.phase) {
     case 'FORMATION':

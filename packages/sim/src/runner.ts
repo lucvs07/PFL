@@ -1,5 +1,6 @@
 import { SUGGESTED_TEAMS, actingTeams, createMatch, rngNext, step, type GameEvent, type Team, type TeamKey } from '@pfl/engine';
 import { botAction } from './bot';
+import { assignCaptains } from './captains';
 import { randomTeam } from './random-team';
 
 export const MAX_STEPS_PER_MATCH = 5000;
@@ -43,6 +44,8 @@ export interface SimOptions {
   suggestedEvery?: number;
   /** limite de ações por partida (padrão MAX_STEPS_PER_MATCH) */
   maxSteps?: number;
+  /** dá a todos os times um capitão ofensivo e um defensivo (hash do elenco). Padrão: sem capitães. */
+  captains?: boolean;
 }
 
 /**
@@ -76,6 +79,10 @@ export function runSim(options: SimOptions): MatchRecord[] {
         const ry = randomTeam(rx.rng, `Aleatório ${pair}b`);
         x = rx.team;
         y = ry.team;
+      }
+      if (options.captains) {
+        x = assignCaptains(x);
+        y = assignCaptains(y);
       }
       const seed = next();
       const botSeed = next();
