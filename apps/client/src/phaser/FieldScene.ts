@@ -4,6 +4,7 @@ import type { Stage } from '../match/matchState';
 import type { AnimStep } from '../match/timeline';
 import { spriteSrc } from '../lib/sprites';
 import { applyTint, arcPoint, blockPlan, clampTextX, clampX, clashFx, driftSign, runPlan, throwPlan, type Point } from './choreography';
+import { fxFor, panTarget, type BurstPlan, type FxAnchor, type ZoomPlan } from './fx';
 import { speciesName } from '../lib/names';
 import {
   BAR_HEIGHT, BAR_WIDTH, FIELD_HEIGHT, FIELD_WIDTH, LOS_Y, PLATE_HEIGHT, PX_PER_YARD, SPRITE_SIZE, clampY, fatigueColor, fatigueRatio, plateText, slotPoint,
@@ -35,6 +36,7 @@ interface Wanted {
 const SIDELINE_W = 11;
 const GRASS_NOISE_KEY = 'grass-noise';
 const ENDZONE_KEY = 'endzone-stripes';
+const SPARK_KEY = 'fx-spark';
 
 const COLORS = {
   grassA: 0x48a058,
@@ -60,6 +62,7 @@ const TEXT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
 const textureKey = (side: Side, id: number) => `${side === 'offense' ? 'back' : 'front'}-${id}`;
 const CHIP_BG = { offense: '#d03028', defense: '#3058c0' } as const;
 const reducedMotion = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const coarsePointer = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const other = (k: TeamKey): TeamKey => (k === 'A' ? 'B' : 'A');
 
 function lineupEntries(lineup: Lineup, side: Side): Wanted[] {
@@ -86,6 +89,8 @@ export class FieldScene extends Phaser.Scene {
   private transient: Phaser.GameObjects.GameObject[] = [];
   private players = new Map<string, PlayerSprite>();
   private reduced = false;
+  private coarse = false;
+  private hitStopTimer: ReturnType<typeof setTimeout> | null = null;
   private ball!: Phaser.GameObjects.Image;
   private banner!: Phaser.GameObjects.Text;
 
@@ -99,6 +104,7 @@ export class FieldScene extends Phaser.Scene {
 
   create(): void {
     this.reduced = reducedMotion();
+    this.coarse = coarsePointer();
     this.makeTextures();
     this.fieldGfx = this.add.graphics().setDepth(0);
     // pontinhos de grama por cima das faixas, por baixo das linhas
@@ -134,6 +140,11 @@ export class FieldScene extends Phaser.Scene {
     for (let i = -16; i < 32; i += 16) for (let k = 0; k < 16; k++) stripes.fillRect(i + k, 15 - k, 4, 1);
     stripes.generateTexture(ENDZONE_KEY, 16, 16);
     stripes.destroy();
+    // faísca 2x2 branca: as partículas a tingem com a paleta
+    const spark = this.make.graphics({ x: 0, y: 0 }, false);
+    spark.fillStyle(0xffffff, 1).fillRect(0, 0, 2, 2);
+    spark.generateTexture(SPARK_KEY, 2, 2);
+    spark.destroy();
   }
 
   sync(stage: Stage | null, play: PlaySpec | null): void {
@@ -159,6 +170,9 @@ export class FieldScene extends Phaser.Scene {
     const gen = ++this.generation;
     this.time.removeAllEvents();
     this.tweens.killAll();
+    this.releaseHitStop();
+    this.cameras.main.resetFX();
+    this.cameras.main.setZoom(1).centerOn(FIELD_WIDTH / 2, FIELD_HEIGHT / 2);
     for (const obj of this.transient) obj.destroy();
     this.transient = [];
     this.banner.setVisible(false);
@@ -352,6 +366,74 @@ export class FieldScene extends Phaser.Scene {
     });
   }
 
+  /** Devolve o relógio normal ao Phaser (fim do hit-stop ou nova jogada). */
+  private releaseHitStop(): void {
+    if (this.hitStopTimer !== null) {
+      clearTimeout(this.hitStopTimer);
+      this.hitStopTimer = null;
+    }
+    this.tweens.timeScale = 1;
+    this.time.timeScale = 1;
+  }
+
+  /** Congela tweens e agendamentos por `ms`. O relógio do Phaser fica parado, então a retomada usa o do navegador. */
+  private hitStop(ms: number): void {
+    if (ms <= 0) return;
+    if (this.hitStopTimer !== null) clearTimeout(this.hitStopTimer);
+    const gen = this.generation;
+    this.tweens.timeScale = 0;
+    this.time.timeScale = 0;
+    this.hitStopTimer = setTimeout(() => {
+      if (gen === this.generation) this.releaseHitStop();
+    }, ms);
+  }
+
+  private anchorPoint(anchor: FxAnchor, focus: Point | null): Point {
+    if (focus) return focus;
+    if (anchor === 'qb') {
+      const qb = this.bySlot('offense', 'QB')[0];
+      if (qb) return { x: qb.container.x, y: qb.container.y };
+    }
+    return { x: this.ball.x, y: this.ball.y };
+  }
+
+  private zoomOn(plan: ZoomPlan, focus: Point | null): void {
+    const p = panTarget(this.anchorPoint(plan.anchor, focus));
+    const cam = this.cameras.main;
+    cam.zoomTo(plan.scale, plan.ms, 'Sine.easeOut', true);
+    cam.pan(p.x, p.y, plan.ms, 'Sine.easeOut', true);
+  }
+
+  /** Rajada única de partículas; o emissor morre sozinho e o layout() também o destrói. */
+  private burst(plan: BurstPlan, at: Point): void {
+    const emitter = this.add
+      .particles(at.x, at.y, SPARK_KEY, {
+        emitting: false,
+        lifespan: plan.lifespan,
+        speed: { min: plan.speedMin, max: plan.speedMax },
+        angle: { min: plan.angleMin, max: plan.angleMax },
+        gravityY: plan.gravityY,
+        tint: plan.colors,
+        scale: { start: 2, end: 1 },
+        alpha: { start: 1, end: 0 },
+      })
+      .setDepth(35);
+    this.transient.push(emitter);
+    emitter.explode(plan.count);
+    this.time.delayedCall(plan.lifespan + 100, () => emitter.destroy());
+  }
+
+  /** Aplica o plano de efeitos do passo (fx.ts). `focus` é o ponto do passo, quando ele tem um. */
+  private applyFx(step: AnimStep, focus: Point | null = null, carrier?: PlayerSprite): void {
+    const plan = fxFor(step, { reduced: this.reduced, coarse: this.coarse });
+    this.hitStop(plan.hitStop);
+    if (plan.tilt !== null && carrier) {
+      this.tweens.add({ targets: carrier.body, angle: plan.tilt, duration: step.duration / 2, yoyo: true });
+    }
+    if (plan.zoom) this.zoomOn(plan.zoom, focus);
+    if (plan.burst) this.burst(plan.burst, this.anchorPoint(plan.burst.anchor, focus));
+  }
+
   private runStep(step: AnimStep): void {
     const d = this.reduced ? 0 : step.duration;
     switch (step.kind) {
@@ -385,6 +467,7 @@ export class FieldScene extends Phaser.Scene {
             yoyo: true,
           });
         }
+        this.applyFx(step, { x: mx, y: my });
         // Blitz contra corrida ou screen não tem bloqueio: os outros defensores avançam junto do duelo.
         this.blitzRush(blockPlan(step.blitz), d, def);
         const fx = clashFx(step.mult, step.effect);
@@ -467,6 +550,7 @@ export class FieldScene extends Phaser.Scene {
         const carrier = this.player('offense', step.carrier);
         if (!by || !carrier) break;
         this.tweens.add({ targets: by.container, x: carrier.container.x + 10, y: carrier.container.y - 10, duration: d });
+        this.applyFx(step, null, carrier);
         break;
       }
       case 'INCOMPLETE':
@@ -482,11 +566,13 @@ export class FieldScene extends Phaser.Scene {
         const by = this.player('defense', step.by);
         if (by) this.tweens.add({ targets: by.container, x: qb.container.x + 10, y: y - 10, duration: d });
         this.floatText(qb.container.x, y - 30, 'SACK!', '#f86858');
+        this.applyFx(step, { x: qb.container.x, y });
         break;
       }
       case 'TURNOVER': {
         const by = this.player('defense', step.by);
         if (by) this.tweens.add({ targets: this.ball, x: by.container.x, y: by.container.y - 4, duration: d });
+        this.applyFx(step);
         if (!this.reduced) this.cameras.main.flash(150, 208, 48, 40);
         break;
       }
@@ -494,6 +580,7 @@ export class FieldScene extends Phaser.Scene {
         const y = clampY(this.ball.y - step.distance * PX_PER_YARD);
         const drift = step.good === false ? 60 : 0;
         this.tweens.add({ targets: this.ball, x: this.ball.x + drift, y, duration: d, ease: 'Sine.easeOut' });
+        this.applyFx(step, { x: this.ball.x + drift, y });
         break;
       }
       case 'BANNER': {
@@ -501,6 +588,7 @@ export class FieldScene extends Phaser.Scene {
         this.banner.setText(step.text).setColor(color).setScale(0.6).setAlpha(1).setVisible(true);
         this.tweens.add({ targets: this.banner, scale: 1, duration: this.reduced ? 0 : Math.min(250, d / 2), ease: 'Back.easeOut' });
         this.time.delayedCall(step.duration, () => this.banner.setVisible(false));
+        this.applyFx(step);
         break;
       }
     }
