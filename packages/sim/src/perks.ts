@@ -1,4 +1,4 @@
-import { rngNext, pulseTier, type GameEvent, type XFactorId } from '@pfl/engine';
+import { rngNext, pulseTier, type GameEvent, type Team, type XFactorId } from '@pfl/engine';
 import { assignCaptains, withPerk } from './captains';
 import { randomTeam } from './random-team';
 import { playMatch, type MatchRecord } from './runner';
@@ -6,6 +6,38 @@ import { playMatch, type MatchRecord } from './runner';
 export interface MatchupResult {
   wins: number;
   games: number;
+}
+
+export interface PairedDeltaStats {
+  games: number;
+  delta: number;
+  se: number;
+  ci: readonly [number, number];
+}
+
+export interface PairedMirrorResult extends PairedDeltaStats {
+  rhythmWins: number;
+  baselineWins: number;
+}
+
+const Z_95 = 1.96;
+
+/** Média, erro padrão e IC 95% pareado (`delta ± z * se`) de diferenças por partida `d_i ∈ {-1, 0, +1}`. */
+export function pairedDeltaCI(diffs: readonly number[], z = Z_95): PairedDeltaStats {
+  const n = diffs.length;
+  if (n === 0) return { games: 0, delta: 0, se: 0, ci: [0, 0] };
+  let sum = 0;
+  for (const d of diffs) sum += d;
+  const delta = sum / n;
+  if (n === 1) return { games: 1, delta, se: 0, ci: [delta, delta] };
+  let sq = 0;
+  for (const d of diffs) {
+    const diff = d - delta;
+    sq += diff * diff;
+  }
+  const se = Math.sqrt(sq / (n - 1) / n);
+  const margin = z * se;
+  return { games: n, delta, se, ci: [delta - margin, delta + margin] };
 }
 
 function sequence(seed: number): () => number {
@@ -57,6 +89,32 @@ export function mirrorMatchup(games: number, seed: number): MatchupResult {
     }
   }
   return { wins, games: played };
+}
+
+/**
+ * Espelho pareado: compara `rhythm: true` (com capitães) contra o baseline `rhythm: false` nos mesmos
+ * elencos e seeds. `d_i = winRhythm_i - winBaseline_i ∈ {-1, 0, +1}` (vitórias do lado A).
+ */
+export function pairedMirrorMatchup(games: number, seed: number): PairedMirrorResult {
+  const next = sequence(seed);
+  let rhythmWins = 0;
+  let baselineWins = 0;
+  const diffs: number[] = [];
+  const runPair = (team: Team, matchSeed: number, botSeed: number): void => {
+    const winRhythm = playMatch(team, team, matchSeed, botSeed, undefined, { rhythm: true }).winner === 'A' ? 1 : 0;
+    const winBaseline = playMatch(team, team, matchSeed, botSeed, undefined, { rhythm: false }).winner === 'A' ? 1 : 0;
+    rhythmWins += winRhythm;
+    baselineWins += winBaseline;
+    diffs.push(winRhythm - winBaseline);
+  };
+  for (let pair = 0; diffs.length < games; pair++) {
+    const team = assignCaptains(randomTeam(next(), `Espelho ${pair}`).team);
+    const matchSeed = next();
+    const botSeed = next();
+    runPair(team, matchSeed, botSeed);
+    if (diffs.length < games) runPair(team, matchSeed + 1, botSeed + 1);
+  }
+  return { rhythmWins, baselineWins, ...pairedDeltaCI(diffs) };
 }
 
 /** Fração das jogadas feitas sob pulse nível 2. O MOMENTUM vem depois do PLAY, então o valor é o anterior à jogada. */

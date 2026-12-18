@@ -1,4 +1,7 @@
-import { SUGGESTED_TEAMS, actingTeams, createMatch, rngNext, step, type GameEvent, type Team, type TeamKey } from '@pfl/engine';
+import {
+  DEFAULT_CONFIG, SUGGESTED_TEAMS, actingTeams, createMatch, rngNext, step,
+  type GameEvent, type MatchConfig, type Team, type TeamKey,
+} from '@pfl/engine';
 import { botAction } from './bot';
 import { assignCaptains } from './captains';
 import { randomTeam } from './random-team';
@@ -15,8 +18,16 @@ export interface MatchRecord {
 }
 
 /** Uma partida bot × bot. Lança erro (em vez de travar) se não terminar em `maxSteps` ações. */
-export function playMatch(teamA: Team, teamB: Team, seed: number, botSeed: number, maxSteps = MAX_STEPS_PER_MATCH): MatchRecord {
-  let { state, events } = createMatch(teamA, teamB, seed);
+export function playMatch(
+  teamA: Team,
+  teamB: Team,
+  seed: number,
+  botSeed: number,
+  maxSteps = MAX_STEPS_PER_MATCH,
+  config?: Partial<MatchConfig>,
+): MatchRecord {
+  const matchConfig: MatchConfig = config ? { ...DEFAULT_CONFIG, ...config } : DEFAULT_CONFIG;
+  let { state, events } = createMatch(teamA, teamB, seed, matchConfig);
   const log: GameEvent[] = [...events];
   let rng = botSeed;
   for (let i = 0; i <= maxSteps; i++) {

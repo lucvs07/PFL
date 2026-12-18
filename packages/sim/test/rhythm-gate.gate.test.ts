@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { XFACTOR_IDS } from '@pfl/engine';
-import { mirrorMatchup, perkMatchup, tier2Share } from '../src/perks';
+import { pairedMirrorMatchup, perkMatchup, tier2Share } from '../src/perks';
 import { runSim } from '../src/runner';
 import { wilsonInterval } from '../src/report';
 
@@ -12,9 +12,9 @@ const SEED = 2026;
 /** um perk isolado não pode prejudicar nem decidir a partida: o IC 95% (Wilson) fica dentro desta faixa */
 const PERK_LOW = 0.45;
 const PERK_HIGH = 0.65;
-/** espelho: mesma faixa 45–55% do portão de balanceamento (A sempre recebe a 1ª posse e B a última; sem ritmo o baseline na seed 2026 já é 46,42% [43,61–49,25%]) */
-const MIRROR_LOW = 0.45;
-const MIRROR_HIGH = 0.55;
+/** espelho pareado: ritmo (com capitães) vs baseline (rhythm: false) nos mesmos elencos e seeds */
+const MIRROR_DELTA_MAX = 0.04;
+const MIRROR_CI_LIMIT = 0.06;
 /** teto da fração de jogadas sob pulse nível 2 (calibrado na Task 10, Step 6) */
 const TIER_2_SHARE_MAX = 0.25;
 
@@ -29,11 +29,13 @@ describe('portão do ritmo', () => {
     300_000,
   );
 
-  it('espelho com capitães: o IC 95% do lado A cruza a faixa 45–55% (sem assimetria do ritmo)', () => {
-    const { wins, games } = mirrorMatchup(MIRROR_GAMES, SEED);
-    const [lo, hi] = wilsonInterval(wins, games);
-    expect(lo).toBeLessThanOrEqual(MIRROR_HIGH);
-    expect(hi).toBeGreaterThanOrEqual(MIRROR_LOW);
+  it('espelho pareado: ritmo com capitães não introduz assimetria vs baseline (rhythm: false)', () => {
+    const { delta, ci: [lo, hi] } = pairedMirrorMatchup(MIRROR_GAMES, SEED);
+    expect(lo).toBeLessThanOrEqual(0);
+    expect(hi).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(delta)).toBeLessThanOrEqual(MIRROR_DELTA_MAX);
+    expect(lo).toBeGreaterThanOrEqual(-MIRROR_CI_LIMIT);
+    expect(hi).toBeLessThanOrEqual(MIRROR_CI_LIMIT);
   }, 300_000);
 
   it(`no máximo ${TIER_2_SHARE_MAX * 100}% das jogadas acontecem sob pulse nível 2`, () => {

@@ -258,7 +258,7 @@ export class MatchSession {
     this.cancelTimer = this.deps.scheduler.schedule(Math.max(0, this.deadlineAt - now), () => this.onDeadline(seq));
     const pressed = this.pressedKey();
     if (pressed && pending.includes(pressed)) {
-      const at = Math.max(this.phaseStartsAt, this.deadlineAt - this.pulseCutMs);
+      const at = this.deadlineFor(pressed);
       if (at < this.deadlineAt) {
         this.cancelPressed = this.deps.scheduler.schedule(Math.max(0, at - now), () => this.onPressedDeadline(seq, pressed));
       }
@@ -302,7 +302,7 @@ export class MatchSession {
       return;
     }
     const pressed = this.pressedKey();
-    if (pressed && actingTeams(this.current).includes(pressed) && now >= this.deadlineAt - this.pulseCutMs) {
+    if (pressed && actingTeams(this.current).includes(pressed) && now >= this.deadlineFor(pressed)) {
       this.apply({ type: 'TIMEOUT', team: pressed }, null);
     }
   }

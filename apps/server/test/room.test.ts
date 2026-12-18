@@ -497,6 +497,28 @@ describe('ajustes da revisão do Plano 3', () => {
     room.close();
   });
 
+  it('captains vazio ({}) é omitido do time normalizado e do ReplayData', () => {
+    const { room, rec } = makeRoom({ resultAnimationMs: 0 });
+    room.claimSeat();
+    room.claimSeat();
+    room.connect('A', 'conn-a');
+    room.connect('B', 'conn-b');
+    room.submitTeam('A', encodeTeam({ ...electricTeam('Raio'), captains: {} }));
+    room.submitTeam('B', encodeTeam(electricTeam('Trovão')));
+    room.setReady('A', true);
+    room.setReady('B', true);
+
+    const teamA = room.session!.state.teams.A.team;
+    expect('captains' in teamA).toBe(false);
+    expect(teamA.captains).toBeUndefined();
+
+    for (let i = 0; i < 10_000 && room.status === 'IN_MATCH'; i++) vi.advanceTimersToNextTimer();
+    expect(room.status).toBe('FINISHED');
+    const end = rec.last('A', 'match:end')!;
+    expect('captains' in end.replay.teams.A).toBe(false);
+    room.close();
+  });
+
   it('leave(): sala de lobby que fica vazia fecha na hora', () => {
     const { room, closedCount } = makeRoom();
     room.claimSeat();

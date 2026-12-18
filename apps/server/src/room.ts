@@ -17,7 +17,7 @@ function normalizeCaptains(captains: Team['captains']): Team['captains'] | undef
   const out: NonNullable<Team['captains']> = {};
   if (captains.offense) out.offense = { species: captains.offense.species, xFactor: captains.offense.xFactor };
   if (captains.defense) out.defense = { species: captains.defense.species, xFactor: captains.defense.xFactor };
-  return out;
+  return out.offense === undefined && out.defense === undefined ? undefined : out;
 }
 
 /** Só os campos do contrato, com o nome cortado: nada além disso vai para a partida nem para o replay. */
