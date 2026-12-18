@@ -150,7 +150,7 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
       <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} />
       <section className="match-field">
         <PhaserField stage={animating && state.animation ? state.animation.stage : state.stage} play={animating ? play : null} />
-        {animating && <RevealBanner reveal={state.reveal} />}
+        {animating && <RevealBanner reveal={state.reveal} side={view.side === 'offense' ? 'offense' : 'defense'} />}
       </section>
       <div className="match-side">
         <section className="match-panel panel" aria-label="Decisão">

@@ -208,6 +208,20 @@
   to { transform: none; opacity: 1; }
 }
 
+/* A leitura dá um aceno depois do carimbo (240 ms + 150 ms): acerto pulsa o símbolo, erro desbota a carta de ataque. */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-right .reveal-symbol { display: inline-block; animation: reveal-pulse 150ms steps(3, end) 390ms both; }
+  .reveal-wrong .reveal-offense { animation: reveal-fade 240ms steps(3, end) 390ms both; }
+}
+
+@keyframes reveal-pulse {
+  50% { transform: scale(1.35); }
+}
+
+@keyframes reveal-fade {
+  to { opacity: 0.45; }
+}
+
 .reveal-card {
   display: flex;
   flex-direction: column;
@@ -457,6 +471,15 @@
 }
 
 .hand .card-tile { display: flex; }
+
+/* entrada da mão: o painel remonta a cada turno, então toda carta anima; curto (≈ 300 ms no total) e nunca bloqueia o clique */
+@media (prefers-reduced-motion: no-preference) {
+  .hand .card-tile { animation: hand-in 120ms steps(3, end) calc(var(--i, 0) * 40ms) backwards; }
+}
+
+@keyframes hand-in {
+  from { transform: translateY(8px); opacity: 0; }
+}
 .hand .card-face { width: 100%; min-height: 64px; padding: var(--space-1) var(--space-2); }
 .hand .card-category { display: none; } /* o tooltip já traz a categoria */
 .hand .card-tooltip { top: auto; bottom: calc(100% + 8px); }

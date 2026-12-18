@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { Card } from '@pfl/engine';
 import { cardInfo } from '../builder/cardInfo';
 import { TypeBadge } from './TypeBadge';
@@ -11,13 +11,16 @@ interface Props {
   selected?: boolean;
   /** texto curto no canto (ex.: "1/2", "básica", "4º down") */
   badge?: string;
-  onClick?: () => void;
+  /** posição na mão: escalona a entrada (`--i` no CSS) */
+  enterIndex?: number;
+  /** recebe onde o tile estava na tela, para a carta "voar" da mão na revelação */
+  onClick?: (rect: DOMRect | null) => void;
 }
 
 const isTouch = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
 
 /** Carta clicável com tooltip de requisitos, perfil e leitura. Desabilitada = acinzentada (spec 3.4). */
-export function CardTile({ card, disabled = false, selected = false, badge, onClick }: Props) {
+export function CardTile({ card, disabled = false, selected = false, badge, enterIndex, onClick }: Props) {
   const tipId = useId();
   const info = cardInfo(card);
   const tileRef = useRef<HTMLDivElement>(null);
@@ -35,7 +38,7 @@ export function CardTile({ card, disabled = false, selected = false, badge, onCl
 
   const act = () => {
     setTipOpen(false);
-    onClick?.();
+    onClick?.(tileRef.current?.getBoundingClientRect() ?? null);
   };
 
   const handleClick = () => {
@@ -58,6 +61,7 @@ export function CardTile({ card, disabled = false, selected = false, badge, onCl
     <div
       ref={tileRef}
       className={`card-tile${disabled ? ' is-disabled' : ''}${selected ? ' is-selected' : ''}${tipOpen ? ' is-tip-open' : ''}`}
+      style={enterIndex === undefined ? undefined : ({ '--i': enterIndex } as CSSProperties)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setTipOpen(false);
       }}

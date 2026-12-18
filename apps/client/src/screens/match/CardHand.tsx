@@ -3,6 +3,7 @@ import { findCard } from '@pfl/engine';
 import { useArrowNav } from '../../app/useArrowNav';
 import { handEntries } from '../../match/matchState';
 import { CardTile } from '../../components/CardTile';
+import { rememberPick } from '../../lib/motion';
 import './match.css';
 
 interface Props {
@@ -16,12 +17,22 @@ export function CardHand({ view, canPick, onPick }: Props) {
   const { ref, onKeyDown } = useArrowNav<HTMLDivElement>();
   return (
     <div className="hand" role="group" aria-label="Cartas da mão" ref={ref} onKeyDown={onKeyDown}>
-      {handEntries(view).map((entry) => {
+      {handEntries(view).map((entry, i) => {
         const card = findCard(entry.cardId);
         if (!card) return null;
         const badge = entry.source === 'BASIC' ? 'básica' : entry.source === 'SPECIAL' ? '4º down' : undefined;
         return (
-          <CardTile key={entry.key} card={card} badge={badge} disabled={!canPick(entry.cardId)} onClick={() => onPick(entry.cardId)} />
+          <CardTile
+            key={entry.key}
+            card={card}
+            badge={badge}
+            enterIndex={i}
+            disabled={!canPick(entry.cardId)}
+            onClick={(rect) => {
+              if (rect) rememberPick(rect);
+              onPick(entry.cardId);
+            }}
+          />
         );
       })}
     </div>
