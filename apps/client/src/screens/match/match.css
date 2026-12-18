@@ -214,10 +214,10 @@
   to { transform: none; opacity: 1; }
 }
 
-/* A leitura dá um aceno depois do carimbo (240 ms + 150 ms): acerto pulsa o símbolo, erro desbota a carta de ataque. */
+/* A leitura dá um aceno depois do carimbo (240 ms + 150 ms): acerto pulsa o símbolo, erro dá um desbote breve na carta de ataque (volta a 1 para manter contraste AA). */
 @media (prefers-reduced-motion: no-preference) {
   .reveal-right .reveal-symbol { display: inline-block; animation: reveal-pulse 150ms steps(3, end) 390ms both; }
-  .reveal-wrong .reveal-offense { animation: reveal-fade 240ms steps(3, end) 390ms both; }
+  .reveal-wrong .reveal-offense { animation: reveal-fade 240ms steps(3, end) 390ms; }
 }
 
 @keyframes reveal-pulse {
@@ -225,7 +225,7 @@
 }
 
 @keyframes reveal-fade {
-  to { opacity: 0.45; }
+  50% { opacity: 0.45; }
 }
 
 .reveal-card {

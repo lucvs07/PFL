@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { RevealBanner } from '../src/screens/match/RevealBanner';
+import { initialMatchState, revealSide, type MatchClientState } from '../src/match/matchState';
 import { READ_SYMBOL } from '../src/lib/names';
 import { rememberPick, takePick } from '../src/lib/motion';
+import { makeView } from './fixtures';
 
 afterEach(cleanup);
 
@@ -70,5 +72,28 @@ describe('<RevealBanner> carta jogada', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
     render(<RevealBanner reveal={reveal} side="offense" />);
     expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('em troca de posse, revealSide usa o palco pré-jogada e voa para o slot certo', () => {
+    // jogador A atacou e sofreu turnover: view pós-jogada já diz side='defense', mas animation.stage.offenseTeam é 'A'
+    const postTurnoverView = makeView({ you: 'A', offense: 'B', side: 'defense' });
+    const state: MatchClientState = {
+      ...initialMatchState(),
+      view: postTurnoverView,
+      animation: {
+        seq: 1,
+        events: [],
+        startedAt: 0,
+        endsAt: 1000,
+        steps: [],
+        stage: { turnId: 1, offenseTeam: 'A', ballOn: 50, yardsToGo: 10, lineups: { offense: {}, defense: {} }, fatigue: { A: {}, B: {} } },
+      },
+    };
+    const side = revealSide(state, postTurnoverView);
+    expect(side).toBe('offense');
+    rememberPick(rect);
+    const { container } = render(<RevealBanner reveal={reveal} side={side} />);
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.instances[0]).toBe(container.querySelector('.reveal-offense'));
   });
 });

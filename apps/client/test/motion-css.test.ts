@@ -33,4 +33,12 @@ describe('animações novas', () => {
       expect(m?.[1] ?? '', name).not.toMatch(/\b(width|height|top|left)\s*:/);
     }
   });
+
+  it('hud-blink (inclusive em .hud-scores.is-changed e .hud-down.is-changed) fica sempre dentro de no-preference', () => {
+    for (const f of cssFiles()) {
+      expect(ungatedAnimations(f.css, ['hud-blink']), f.file).toEqual([]);
+    }
+    expect(css).toContain('.hud-scores.is-changed');
+    expect(css).toContain('.hud-down.is-changed');
+  });
 });

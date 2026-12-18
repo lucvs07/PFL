@@ -117,6 +117,8 @@ export class FieldScene extends Phaser.Scene {
       .setDepth(40)
       .setVisible(false);
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => this.failedTextures.add(file.key));
+    this.events?.once(Phaser.Scenes.Events.SHUTDOWN, this.disposeHitStop, this);
+    this.events?.once(Phaser.Scenes.Events.DESTROY, this.disposeHitStop, this);
     this.ready = true;
     this.sync(this.pending.stage, this.pending.play);
   }
@@ -366,6 +368,15 @@ export class FieldScene extends Phaser.Scene {
     });
   }
 
+  /** Limpa o hit-stop sem tocar em tweens/time (a cena está sendo encerrada ou destruída). */
+  private disposeHitStop(): void {
+    this.generation++;
+    if (this.hitStopTimer !== null) {
+      clearTimeout(this.hitStopTimer);
+      this.hitStopTimer = null;
+    }
+  }
+
   /** Devolve o relógio normal ao Phaser (fim do hit-stop ou nova jogada). */
   private releaseHitStop(): void {
     if (this.hitStopTimer !== null) {
@@ -432,6 +443,14 @@ export class FieldScene extends Phaser.Scene {
     }
     if (plan.zoom) this.zoomOn(plan.zoom, focus);
     if (plan.burst) this.burst(plan.burst, this.anchorPoint(plan.burst.anchor, focus));
+  }
+
+  /** Agenda `applyFx` para o fim do movimento (chegada da bola no chute ou queda no sack), protegido por `generation`. */
+  private scheduleFx(delay: number, step: AnimStep, focus: Point | null = null): void {
+    const gen = this.generation;
+    this.time.delayedCall(delay, () => {
+      if (gen === this.generation) this.applyFx(step, focus);
+    });
   }
 
   private runStep(step: AnimStep): void {
@@ -566,7 +585,7 @@ export class FieldScene extends Phaser.Scene {
         const by = this.player('defense', step.by);
         if (by) this.tweens.add({ targets: by.container, x: qb.container.x + 10, y: y - 10, duration: d });
         this.floatText(qb.container.x, y - 30, 'SACK!', '#f86858');
-        this.applyFx(step, { x: qb.container.x, y });
+        this.scheduleFx(d, step, { x: qb.container.x, y });
         break;
       }
       case 'TURNOVER': {
@@ -579,8 +598,9 @@ export class FieldScene extends Phaser.Scene {
       case 'KICK': {
         const y = clampY(this.ball.y - step.distance * PX_PER_YARD);
         const drift = step.good === false ? 60 : 0;
-        this.tweens.add({ targets: this.ball, x: this.ball.x + drift, y, duration: d, ease: 'Sine.easeOut' });
-        this.applyFx(step, { x: this.ball.x + drift, y });
+        const targetX = this.ball.x + drift;
+        this.tweens.add({ targets: this.ball, x: targetX, y, duration: d, ease: 'Sine.easeOut' });
+        this.scheduleFx(d, step, { x: targetX, y });
         break;
       }
       case 'BANNER': {

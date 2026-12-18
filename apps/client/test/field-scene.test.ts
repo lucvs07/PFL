@@ -6,7 +6,13 @@ vi.mock('phaser', () => {
   class Scene {
     constructor(public key?: string) {}
   }
-  return { default: { Scene, Loader: { Events: { FILE_LOAD_ERROR: 'loaderror', COMPLETE: 'complete' } } } };
+  return {
+    default: {
+      Scene,
+      Loader: { Events: { FILE_LOAD_ERROR: 'loaderror', COMPLETE: 'complete' } },
+      Scenes: { Events: { SHUTDOWN: 'shutdown', DESTROY: 'destroy' } },
+    },
+  };
 });
 
 const { FieldScene } = await import('../src/phaser/FieldScene');
@@ -69,6 +75,17 @@ function fakeScene() {
     start: () => {
       for (const [key] of loadImages) loaded.add(key);
       for (const cb of onceCallbacks.splice(0)) cb();
+    },
+  };
+  const onceEvents = new Map<string, { fn: (...a: unknown[]) => void; ctx?: unknown }[]>();
+  scene.events = {
+    once: (event: string, fn: (...a: unknown[]) => void, ctx?: unknown) => {
+      const list = onceEvents.get(event) ?? [];
+      list.push({ fn, ctx });
+      onceEvents.set(event, list);
+    },
+    emit: (event: string, ...args: unknown[]) => {
+      for (const h of (onceEvents.get(event) ?? []).splice(0)) h.fn.apply(h.ctx, args);
     },
   };
   scene.time = { removeAllEvents: () => {}, delayedCall: () => {} };
@@ -513,5 +530,63 @@ describe('FieldScene: hit-stop', () => {
     vi.advanceTimersByTime(70);
     expect(t.scene.tweens.timeScale).toBe(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['shutdown', 'destroy'] as const)('%s durante o hit-stop limpa o temporizador e não grava timeScale após encerrar', (event) => {
+    vi.useFakeTimers();
+    playSteps(t, [clash({ mult: 1 })]);
+    expect(vi.getTimerCount()).toBe(1);
+    t.scene.events.emit(event);
+    expect(vi.getTimerCount()).toBe(0);
+    t.scene.tweens = undefined;
+    t.scene.time = undefined;
+    expect(() => vi.advanceTimersByTime(100)).not.toThrow();
+  });
+});
+
+describe('FieldScene: agendamento de partículas em KICK e SACK', () => {
+  function runWithQueue(steps: any[]) {
+    const queue: { ms: number; cb: () => void }[] = [];
+    t.scene.create();
+    t.scene.reduced = false;
+    t.scene.coarse = false;
+    t.scene.tweens = { killAll: () => {}, add: () => {}, addCounter: () => {} };
+    t.scene.cameras = { main: fakeCamera() };
+    t.scene.time = {
+      removeAllEvents: () => {
+        queue.length = 0;
+      },
+      delayedCall: (ms: number, cb: () => void) => {
+        queue.push({ ms, cb });
+      },
+    };
+    const s = stage();
+    t.scene.sync(s, { seq: 1, stage: s, steps });
+    return queue;
+  }
+
+  it('KICK bom agenda faíscas para a chegada da bola (d = 800 ms) e não estoura em t = 0', () => {
+    const queue = runWithQueue([{ kind: 'KICK', distance: 35, good: true, at: 0, duration: 800 }]);
+    // dispara o passo agendado em at = 0
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(0);
+    expect(queue).toHaveLength(1);
+    expect(queue[0].ms).toBe(800);
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(1);
+    expect(t.of('particles')[0].calls).toContainEqual({ method: 'explode', args: [10] });
+  });
+
+  it('SACK agenda poeira para a chegada do recuo (d = 650 ms) e cancela se layout() rodar antes', () => {
+    const queue = runWithQueue([{ kind: 'SACK', qb: 63, by: 95, yards: 7, at: 0, duration: 650 }]);
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(0);
+    const fxTimer = queue[0];
+    expect(fxTimer.ms).toBe(650);
+    // nova jogada/layout() interrompe antes da chegada
+    t.scene.sync(stage({ turnId: 2 }), null);
+    // mesmo que um callback residual rodasse, generation impede o burst
+    fxTimer.cb();
+    expect(t.of('particles')).toHaveLength(0);
   });
 });
