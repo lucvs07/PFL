@@ -84,3 +84,47 @@ describe('validateTeam', () => {
     expect(codes({ ...t, depth: { ...t.depth, WR1: [125, 26], WR2: [125] } })).toEqual([]);
   });
 });
+
+describe('validateTeam: capitães', () => {
+  const base = electricTeam();
+  const withCaptains = (captains: unknown) => ({ ...base, captains });
+
+  it('time sem capitães continua válido', () => {
+    expect(validateTeam(base)).toEqual([]);
+  });
+
+  it('aceita um capitão ofensivo e um defensivo válidos, ou só um deles', () => {
+    const off = { species: 63, xFactor: 'TELEPATHIC_POCKET' }; // 63 Abra é o QB titular
+    const def = { species: 95, xFactor: 'INTIMIDATE_RUSH' }; // 95 Onix é DL1
+    expect(validateTeam(withCaptains({ offense: off, defense: def }))).toEqual([]);
+    expect(validateTeam(withCaptains({ offense: off }))).toEqual([]);
+    expect(validateTeam(withCaptains({ defense: def }))).toEqual([]);
+    expect(validateTeam(withCaptains({}))).toEqual([]);
+  });
+
+  it('rejeita captains malformado', () => {
+    for (const bad of [null, 'x', [], { offense: 'x' }, { offense: { species: 63 } }, { offense: { species: 63, xFactor: 'NOPE' } }, { offense: { species: 1.5, xFactor: 'TELEPATHIC_POCKET' } }]) {
+      expect(validateTeam(withCaptains(bad))).toEqual([{ code: 'MALFORMED_TEAM' }]);
+    }
+  });
+
+  it('exige a espécie no elenco', () => {
+    const errors = validateTeam(withCaptains({ offense: { species: 6, xFactor: 'TELEPATHIC_POCKET' } }));
+    expect(errors).toEqual([{ code: 'CAPTAIN_NOT_IN_ROSTER', detail: 'offense:6' }]);
+  });
+
+  it('exige o perk do lado certo e a espécie numa vaga da posição do perk', () => {
+    // perk defensivo no capitão ofensivo
+    expect(validateTeam(withCaptains({ offense: { species: 95, xFactor: 'INTIMIDATE_RUSH' } }))).toEqual([
+      { code: 'XFACTOR_POSITION_MISMATCH', detail: 'offense:95' },
+    ]);
+    // 25 Pikachu é RB, não QB
+    expect(validateTeam(withCaptains({ offense: { species: 25, xFactor: 'TELEPATHIC_POCKET' } }))).toEqual([
+      { code: 'XFACTOR_POSITION_MISMATCH', detail: 'offense:25' },
+    ]);
+    // 25 Pikachu não joga de DL
+    expect(validateTeam(withCaptains({ defense: { species: 25, xFactor: 'INTIMIDATE_RUSH' } }))).toEqual([
+      { code: 'XFACTOR_POSITION_MISMATCH', detail: 'defense:25' },
+    ]);
+  });
+});
