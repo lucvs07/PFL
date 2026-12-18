@@ -234,9 +234,21 @@
   border: 2px solid var(--gbc-ink);
 }
 
+/* a barra tem largura cheia e encolhe com scaleX (transform, não width) */
 .stat-fill {
   display: block;
   height: 100%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--r, 1));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stat-fill { animation: stat-grow 300ms steps(6, end) calc(var(--i, 0) * 50ms) backwards; }
+}
+
+@keyframes stat-grow {
+  from { transform: scaleX(0); }
 }
 
 /* depth chart */

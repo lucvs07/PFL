@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { GameEvent, PlayOutcome } from '@pfl/engine';
 import { RESULT_ANIMATION_MS } from '@pfl/protocol';
-import { buildTimeline, timelineDuration, TIMELINE_BUDGET_MS, type AnimStep } from '../src/match/timeline';
+import { buildTimeline, timelineDuration, HIT_STOP_MS, TIMELINE_BUDGET_MS, type AnimStep } from '../src/match/timeline';
 
 const outcome = (o: Partial<PlayOutcome> = {}): PlayOutcome => ({
   kind: 'GAIN', yards: 6, bigPlay: false, read: 'NEUTRAL', offActors: [25, 95], defActors: [130, 66],
@@ -121,5 +121,31 @@ describe('buildTimeline', () => {
   it('sem eventos animáveis: timeline vazia', () => {
     expect(buildTimeline([])).toEqual([]);
     expect(timelineDuration([])).toBe(0);
+  });
+});
+
+describe('buildTimeline: momentos e hit-stop', () => {
+  it('touchdown marca o banner com moment TD', () => {
+    const steps = buildTimeline([...play('basic_run'), { t: 'TOUCHDOWN', team: 'A' }]);
+    expect(steps.at(-1)).toMatchObject({ kind: 'BANNER', moment: 'TD' });
+  });
+
+  it('fim de jogo e prorrogação marcam moment END', () => {
+    const end = buildTimeline([{ t: 'MATCH_END', score: { A: 21, B: 14 } }]);
+    expect(end.at(-1)).toMatchObject({ kind: 'BANNER', moment: 'END' });
+    const overtime = buildTimeline([{ t: 'OVERTIME', round: 1 }]);
+    expect(overtime.at(-1)).toMatchObject({ kind: 'BANNER', moment: 'END' });
+  });
+
+  it('banners comuns não têm moment', () => {
+    const steps = buildTimeline([{ t: 'FIRST_DOWN' }]);
+    expect(steps.at(-1)).toMatchObject({ kind: 'BANNER' });
+    expect((steps.at(-1) as { moment?: string }).moment).toBeUndefined();
+  });
+
+  it('deixa folga para o hit-stop quando a timeline é comprimida', () => {
+    const many = [0, 1, 2, 3].flatMap(() => play('basic_pass', { offActors: [63, 26, 95] }));
+    const steps = buildTimeline(many);
+    expect(timelineDuration(steps)).toBeLessThanOrEqual(TIMELINE_BUDGET_MS - HIT_STOP_MS);
   });
 });

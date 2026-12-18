@@ -21,7 +21,7 @@ export function EndScreen({ end, you, onLeave }: Props) {
   const tone = diff > 0 ? 'win' : diff < 0 ? 'loss' : 'draw';
   const mvp = mvpOf(end.stats);
   return (
-    <main className="screen end">
+    <main className="screen end screen-enter">
       <div className="end-top">
         <section className="panel end-score">
           <h1 className={`end-result end-${tone}`}>{result}</h1>

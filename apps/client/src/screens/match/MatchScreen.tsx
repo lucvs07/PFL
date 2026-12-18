@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { FormationId, PackageId, PlayerView, Team } from '@pfl/engine';
 import type { RoomState } from '@pfl/protocol';
 import { applyDepthAction, type DepthAction } from '../../builder/depth';
-import { canSubmitCard, panelMode, timerSeconds, type MatchClientState } from '../../match/matchState';
+import { canSubmitCard, panelMode, revealSide, timerSeconds, type MatchClientState } from '../../match/matchState';
 import { draftFromTeamDepth, shouldSendDepth, type DepthDraft } from '../../match/depthDraft';
 import { FORMATION_LABELS } from '../../lib/names';
 import { PhaserField } from '../../phaser/PhaserField';
@@ -146,11 +146,11 @@ export function MatchScreen({ state, room, myTeam, now, onFormation, onPackage, 
   }
 
   return (
-    <main className="match">
-      <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} />
+    <main className="match screen-enter">
+      <Hud view={view} names={state.names} seconds={animating ? null : timerSeconds(state, now)} settled={!animating} />
       <section className="match-field">
         <PhaserField stage={animating && state.animation ? state.animation.stage : state.stage} play={animating ? play : null} />
-        {animating && <RevealBanner reveal={state.reveal} />}
+        {animating && <RevealBanner reveal={state.reveal} side={revealSide(state, view)} />}
       </section>
       <div className="match-side">
         <section className="match-panel panel" aria-label="Decisão">

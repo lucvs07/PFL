@@ -264,3 +264,9 @@ export function timerSeconds(s: MatchClientState, now: number): number | null {
 export function needsResync(status: RoomStatus | null, s: MatchClientState): boolean {
   return (status === 'IN_MATCH' || status === 'PAUSED') && s.view === null && s.end === null;
 }
+
+/** Lado do jogador na jogada revelada: usa o palco pré-jogada, pois `view` já reflete o pós-jogada em trocas de posse. */
+export function revealSide(s: MatchClientState, view: PlayerView): 'offense' | 'defense' {
+  if (s.animation) return s.animation.stage.offenseTeam === view.you ? 'offense' : 'defense';
+  return view.side === 'offense' ? 'offense' : 'defense';
+}

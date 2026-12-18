@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Stage } from '../src/match/matchState';
 
 // O Phaser precisa de canvas e janela: trocamos por uma Scene vazia. Só `Scene` e os nomes de evento do loader são usados em runtime.
@@ -6,7 +6,13 @@ vi.mock('phaser', () => {
   class Scene {
     constructor(public key?: string) {}
   }
-  return { default: { Scene, Loader: { Events: { FILE_LOAD_ERROR: 'loaderror', COMPLETE: 'complete' } } } };
+  return {
+    default: {
+      Scene,
+      Loader: { Events: { FILE_LOAD_ERROR: 'loaderror', COMPLETE: 'complete' } },
+      Scenes: { Events: { SHUTDOWN: 'shutdown', DESTROY: 'destroy' } },
+    },
+  };
 });
 
 const { FieldScene } = await import('../src/phaser/FieldScene');
@@ -22,6 +28,12 @@ interface Fake {
   calls: Call[];
   proxy: any;
 }
+
+/** Câmera falsa: tudo é espião; setZoom e centerOn devolvem a própria câmera (encadeiam). */
+const fakeCamera = () => ({
+  shake: vi.fn(), flash: vi.fn(), zoomTo: vi.fn(), pan: vi.fn(), resetFX: vi.fn(),
+  setZoom: vi.fn().mockReturnThis(), centerOn: vi.fn().mockReturnThis(),
+});
 
 /** Objeto de jogo falso: aceita qualquer método encadeado e guarda as chamadas para os testes olharem. */
 function fakeScene() {
@@ -52,6 +64,7 @@ function fakeScene() {
   scene.add = {
     graphics: factory('graphics'), tileSprite: factory('tileSprite'), image: factory('image'), text: factory('text'),
     rectangle: factory('rectangle'), ellipse: factory('ellipse'), circle: factory('circle'), container: factory('container'),
+    particles: factory('particles'),
   };
   scene.make = { graphics: factory('makeGraphics') };
   scene.textures = { exists: (key: string) => loaded.has(key) };
@@ -64,9 +77,20 @@ function fakeScene() {
       for (const cb of onceCallbacks.splice(0)) cb();
     },
   };
+  const onceEvents = new Map<string, { fn: (...a: unknown[]) => void; ctx?: unknown }[]>();
+  scene.events = {
+    once: (event: string, fn: (...a: unknown[]) => void, ctx?: unknown) => {
+      const list = onceEvents.get(event) ?? [];
+      list.push({ fn, ctx });
+      onceEvents.set(event, list);
+    },
+    emit: (event: string, ...args: unknown[]) => {
+      for (const h of (onceEvents.get(event) ?? []).splice(0)) h.fn.apply(h.ctx, args);
+    },
+  };
   scene.time = { removeAllEvents: () => {}, delayedCall: () => {} };
   scene.tweens = { killAll: () => {}, add: () => {}, addCounter: () => {} };
-  scene.cameras = { main: { shake: () => {}, flash: () => {} } };
+  scene.cameras = { main: fakeCamera() };
   const of = (kind: string) => created.filter((c) => c.kind === kind);
   const texts = () => of('text').map((c) => String(c.args[2]));
   return { scene, created, of, texts, loadImages, loaded };
@@ -108,7 +132,7 @@ describe('FieldScene: bola e texturas', () => {
   it('gera as texturas de grama e de zona de gol no código', () => {
     t.scene.create();
     const generated = t.of('makeGraphics').flatMap((g) => g.calls.filter((c) => c.method === 'generateTexture').map((c) => c.args));
-    expect(generated).toEqual([['grass-noise', 32, 32], ['endzone-stripes', 16, 16]]);
+    expect(generated).toEqual([['grass-noise', 32, 32], ['endzone-stripes', 16, 16], ['fx-spark', 2, 2]]);
   });
 
   it('cobre o campo com a grama pontilhada por cima das faixas', () => {
@@ -214,12 +238,13 @@ describe('FieldScene: campo', () => {
 });
 
 /** Roda os passos na hora (delayedCall síncrono) e grava tweens, contadores e efeitos de câmera. */
-function playSteps(t2: typeof t, steps: any[], opts: { reduced?: boolean } = {}) {
+function playSteps(t2: typeof t, steps: any[], opts: { reduced?: boolean; coarse?: boolean } = {}) {
   const tweens: any[] = [];
   const counters: any[] = [];
-  const camera = { shake: vi.fn(), flash: vi.fn() };
+  const camera = fakeCamera();
   t2.scene.create();
   t2.scene.reduced = !!opts.reduced;
+  t2.scene.coarse = !!opts.coarse;
   t2.scene.tweens = { killAll: () => {}, add: (c: any) => tweens.push(c), addCounter: (c: any) => counters.push(c) };
   t2.scene.cameras = { main: camera };
   t2.scene.time = { removeAllEvents: () => {}, delayedCall: (_ms: number, cb: () => void) => cb() };
@@ -381,7 +406,7 @@ describe('FieldScene: blitz contra corrida', () => {
     t.scene.create();
     t.scene.reduced = false;
     t.scene.tweens = { killAll: () => {}, add: (c: any) => tweens.push(c), addCounter: () => {} };
-    t.scene.cameras = { main: { shake: () => {}, flash: () => {} } };
+    t.scene.cameras = { main: fakeCamera() };
     t.scene.time = { removeAllEvents: () => {}, delayedCall: (_ms: number, cb: () => void) => cb() };
     t.scene.sync(lineup, { seq: 1, stage: lineup, steps: [clash({ blitz: true })] });
     const rushes = tweens.filter((c) => c.y === 14);
@@ -419,5 +444,149 @@ describe('FieldScene: blitz', () => {
   it('sem blitz ninguém avança', () => {
     const { tweens } = playSteps(t, [block(false)]);
     expect(tweens.filter((c) => c.y === 14)).toHaveLength(0);
+  });
+});
+
+describe('FieldScene: efeitos dos momentos raros', () => {
+  const banner = (moment?: string) => ({ kind: 'BANNER', text: 'TOUCHDOWN!', tone: 'good', moment, at: 0, duration: 800 });
+  const tackle = { kind: 'TACKLE', by: 95, carrier: 25, at: 0, duration: 300 };
+  afterEach(() => vi.useRealTimers());
+
+  it('TD: confete na textura fx-spark, zoom e pan na bola', () => {
+    const { camera } = playSteps(t, [banner('TD')]);
+    const burst = t.of('particles')[0];
+    expect(burst.args[2]).toBe('fx-spark');
+    expect(burst.calls).toContainEqual({ method: 'explode', args: [24] });
+    expect(camera.zoomTo).toHaveBeenCalledWith(1.12, 300, 'Sine.easeOut', true);
+    expect(camera.pan).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), 300, 'Sine.easeOut', true);
+  });
+
+  it('em toque o confete cai para 12 partículas', () => {
+    playSteps(t, [banner('TD')], { coarse: true });
+    expect(t.of('particles')[0].calls).toContainEqual({ method: 'explode', args: [12] });
+  });
+
+  it('jogadas comuns não geram partículas nem zoom', () => {
+    const { camera } = playSteps(t, [runStep('RUN_INSIDE'), throwStep('DEEP_PASS'), banner(undefined)]);
+    expect(t.of('particles')).toHaveLength(0);
+    expect(camera.zoomTo).not.toHaveBeenCalled();
+  });
+
+  it('reduced motion: sem partículas, zoom nem hit-stop', () => {
+    vi.useFakeTimers();
+    const { camera } = playSteps(t, [banner('TD'), clash({ mult: 4 })], { reduced: true });
+    expect(t.of('particles')).toHaveLength(0);
+    expect(camera.zoomTo).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(t.scene.tweens.timeScale).toBe(1);
+  });
+
+  it('CLASH ×4 solta estilhaços e SACK solta poeira', () => {
+    playSteps(t, [clash({ mult: 4 }), { kind: 'SACK', qb: 63, by: 95, yards: 7, at: 0, duration: 650 }]);
+    expect(t.of('particles').map((p) => p.calls.find((c) => c.method === 'explode')!.args[0])).toEqual([16, 12]);
+  });
+
+  it('TACKLE inclina o corpo do portador e volta', () => {
+    const { tweens } = playSteps(t, [tackle]);
+    const body = t.of('image').find((c) => c.args[2] === 'back-25')!;
+    expect(tweens.some((c) => c.targets === body.proxy && c.angle === 12 && c.yoyo)).toBe(true);
+  });
+
+  it('o layout() reseta a câmera', () => {
+    const { camera } = playSteps(t, []);
+    expect(camera.resetFX).toHaveBeenCalled();
+    expect(camera.setZoom).toHaveBeenCalledWith(1);
+    expect(camera.centerOn).toHaveBeenCalledWith(FIELD_WIDTH / 2, FIELD_HEIGHT / 2);
+  });
+});
+
+describe('FieldScene: hit-stop', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('CLASH congela os relógios do Phaser e os devolve após 70 ms', () => {
+    vi.useFakeTimers();
+    playSteps(t, [clash({ mult: 1 })]);
+    expect(t.scene.tweens.timeScale).toBe(0);
+    expect(t.scene.time.timeScale).toBe(0);
+    vi.advanceTimersByTime(70);
+    expect(t.scene.tweens.timeScale).toBe(1);
+    expect(t.scene.time.timeScale).toBe(1);
+  });
+
+  it('um layout() no meio do hit-stop devolve os relógios na hora', () => {
+    vi.useFakeTimers();
+    playSteps(t, [clash({ mult: 1 })]);
+    expect(t.scene.tweens.timeScale).toBe(0);
+    t.scene.sync(stage({ turnId: 2 }), null);
+    expect(t.scene.tweens.timeScale).toBe(1);
+    expect(t.scene.time.timeScale).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('dois CLASH seguidos não vazam o temporizador do primeiro', () => {
+    vi.useFakeTimers();
+    playSteps(t, [clash({ mult: 1 }), clash({ mult: 1 })]);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(70);
+    expect(t.scene.tweens.timeScale).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['shutdown', 'destroy'] as const)('%s durante o hit-stop limpa o temporizador e não grava timeScale após encerrar', (event) => {
+    vi.useFakeTimers();
+    playSteps(t, [clash({ mult: 1 })]);
+    expect(vi.getTimerCount()).toBe(1);
+    t.scene.events.emit(event);
+    expect(vi.getTimerCount()).toBe(0);
+    t.scene.tweens = undefined;
+    t.scene.time = undefined;
+    expect(() => vi.advanceTimersByTime(100)).not.toThrow();
+  });
+});
+
+describe('FieldScene: agendamento de partículas em KICK e SACK', () => {
+  function runWithQueue(steps: any[]) {
+    const queue: { ms: number; cb: () => void }[] = [];
+    t.scene.create();
+    t.scene.reduced = false;
+    t.scene.coarse = false;
+    t.scene.tweens = { killAll: () => {}, add: () => {}, addCounter: () => {} };
+    t.scene.cameras = { main: fakeCamera() };
+    t.scene.time = {
+      removeAllEvents: () => {
+        queue.length = 0;
+      },
+      delayedCall: (ms: number, cb: () => void) => {
+        queue.push({ ms, cb });
+      },
+    };
+    const s = stage();
+    t.scene.sync(s, { seq: 1, stage: s, steps });
+    return queue;
+  }
+
+  it('KICK bom agenda faíscas para a chegada da bola (d = 800 ms) e não estoura em t = 0', () => {
+    const queue = runWithQueue([{ kind: 'KICK', distance: 35, good: true, at: 0, duration: 800 }]);
+    // dispara o passo agendado em at = 0
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(0);
+    expect(queue).toHaveLength(1);
+    expect(queue[0].ms).toBe(800);
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(1);
+    expect(t.of('particles')[0].calls).toContainEqual({ method: 'explode', args: [10] });
+  });
+
+  it('SACK agenda poeira para a chegada do recuo (d = 650 ms) e cancela se layout() rodar antes', () => {
+    const queue = runWithQueue([{ kind: 'SACK', qb: 63, by: 95, yards: 7, at: 0, duration: 650 }]);
+    queue.shift()!.cb();
+    expect(t.of('particles')).toHaveLength(0);
+    const fxTimer = queue[0];
+    expect(fxTimer.ms).toBe(650);
+    // nova jogada/layout() interrompe antes da chegada
+    t.scene.sync(stage({ turnId: 2 }), null);
+    // mesmo que um callback residual rodasse, generation impede o burst
+    fxTimer.cb();
+    expect(t.of('particles')).toHaveLength(0);
   });
 });
