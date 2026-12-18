@@ -248,6 +248,27 @@ textarea.input {
   textarea.input { font-size: var(--fs-body-sm); }
 }
 
+/* View Transition de HOME ↔ BUILDER: crossfade em passos, no tom do resto do app */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: vt-out 200ms steps(4, end) both; }
+  ::view-transition-new(root) { animation: vt-in 200ms steps(4, end) both; }
+
+  /* LOBBY, MATCH e END entram com um passo curto; HOME e BUILDER já têm a view transition */
+  .screen-enter { animation: screen-enter 180ms steps(3, end); }
+}
+
+@keyframes vt-out {
+  to { opacity: 0; }
+}
+
+@keyframes vt-in {
+  from { opacity: 0; }
+}
+
+@keyframes screen-enter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

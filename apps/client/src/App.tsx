@@ -17,6 +17,7 @@ import { resolvePendingDepth, type DepthDraft, type PendingDepth } from './match
 import { importTeamCode } from './builder/teamStore';
 import { draftToTeam } from './builder/draft';
 import { namesFromRoom, screenFor, type LocalScreen } from './app/screen';
+import { withTransition } from './app/transition';
 import { useNow } from './app/useNow';
 import { HomeScreen } from './screens/HomeScreen';
 import { BuilderScreen } from './screens/builder/BuilderScreen';
@@ -275,10 +276,10 @@ export function App() {
           busy={busy}
           onCreate={() => enterRoom(createRoom(socket))}
           onJoin={(code) => enterRoom(joinRoom(socket, code))}
-          onBuilder={() => setLocal('BUILDER')}
+          onBuilder={() => withTransition(() => setLocal('BUILDER'))}
         />
       )}
-      {screen === 'BUILDER' && <BuilderScreen onBack={() => setLocal('HOME')} />}
+      {screen === 'BUILDER' && <BuilderScreen onBack={() => withTransition(() => setLocal('HOME'))} />}
       {screen === 'LOBBY' && room && (
         <LobbyScreen
           room={room}

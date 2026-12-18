@@ -77,3 +77,27 @@ export function topLevelCss(css: string): string {
   }
   return out;
 }
+
+/** Declarações `animation` que citam um dos `names` e não estão dentro de @media (prefers-reduced-motion: no-preference). */
+export function ungatedAnimations(css: string, names: readonly string[]): string[] {
+  const stack: string[] = [];
+  const found: string[] = [];
+  let buf = '';
+  const flush = () => {
+    const decl = buf.trim();
+    buf = '';
+    const gated = stack.some((s) => /prefers-reduced-motion:\s*no-preference/.test(s));
+    if (!gated && /^animation(-name)?\s*:/.test(decl) && names.some((n) => decl.includes(n))) found.push(decl);
+  };
+  for (const ch of stripComments(css)) {
+    if (ch === '{') {
+      stack.push(buf.trim());
+      buf = '';
+    } else if (ch === '}') {
+      flush();
+      stack.pop();
+    } else if (ch === ';') flush();
+    else buf += ch;
+  }
+  return found;
+}

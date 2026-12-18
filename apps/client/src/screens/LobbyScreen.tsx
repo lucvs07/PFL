@@ -44,7 +44,7 @@ export function LobbyScreen({ room, myTeam, onSubmitTeam, onReady, onLeave }: Pr
   const chosen = options.find((o) => o.key === selected);
 
   return (
-    <main className="screen lobby">
+    <main className="screen lobby screen-enter">
       <header className="panel lobby-header">
         <div className="lobby-code-block">
           <p className="muted">Código da sala</p>
