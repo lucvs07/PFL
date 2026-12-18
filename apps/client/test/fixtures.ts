@@ -75,6 +75,14 @@ export function makeView(overrides: Partial<PlayerView> = {}): PlayerView {
     opponentHasChosen: false,
     fatigue: { A: {}, B: {} },
     canEditDepth: false,
+    rhythm: {
+      momentum: 0,
+      dominant: null,
+      tier: 0,
+      timeouts: { A: 2, B: 2 },
+      calledThisSnap: { A: false, B: false },
+      captains: { A: { offense: null, defense: null }, B: { offense: null, defense: null } },
+    },
     ...overrides,
   };
 }
