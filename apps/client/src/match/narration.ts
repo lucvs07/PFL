@@ -2,6 +2,7 @@ import type { GameEvent, PlayOutcome, TeamKey } from '@pfl/engine';
 import { findCard } from '@pfl/engine';
 import { FORMATION_LABELS, PACKAGE_LABELS, READ_LABELS, READ_SYMBOL, speciesName } from '../lib/names';
 import { formatBallOn } from '../lib/format';
+import { perkInfo } from '../lib/perks';
 import { EFFECT_TEXT, typeEffect } from './effect';
 
 export type LineKind = 'drive' | 'call' | 'play' | 'effect' | 'result' | 'score' | 'system';
@@ -126,6 +127,27 @@ export function narrate(events: readonly GameEvent[], ctx: NarrationContext): Na
         break;
       case 'MATCH_END':
         add(`Fim de jogo! ${ctx.names.A} ${e.score.A} × ${e.score.B} ${ctx.names.B}`, 'system');
+        break;
+      case 'PULSE_TIER': {
+        if (e.tier === 0 || !e.dominant) {
+          add('A torcida se acalma.', 'system');
+          break;
+        }
+        const pressed = ctx.names[e.dominant === 'A' ? 'B' : 'A'];
+        add(e.tier === 1 ? `O estádio pressiona ${pressed}: pressão tática.` : `Caldeirão hostil contra ${pressed}!`, 'system');
+        break;
+      }
+      case 'ZONE_ENTER':
+        add(`${speciesName(e.species)} entrou na zona! (${perkInfo(e.xFactor).name})`, 'effect');
+        break;
+      case 'ZONE_EXIT':
+        add(`${speciesName(e.species)} saiu da zona.`, 'effect');
+        break;
+      case 'ZONE_CLASH':
+        add(`Choque de capitães: ${speciesName(e.offense)} contra ${speciesName(e.defense)}!`, 'effect');
+        break;
+      case 'TIMEOUT_CALLED':
+        add(`${ctx.names[e.team]} chamou timeout (restam ${e.remaining}).`, 'system');
         break;
       default:
         break;

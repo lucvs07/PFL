@@ -3,7 +3,7 @@ import type { RoomState } from '@pfl/protocol';
 import type { Screen } from '../app/screen';
 import { panelMode, type MatchClientState, type PanelMode } from '../match/matchState';
 import { installBrowserHooks } from './browser';
-import { jingleFor, musicForScreen, planAnimationSound, turnStartCue } from './gameAudio';
+import { HEARTBEAT_MS, duckFor, heartbeatActive, jingleFor, musicForScreen, planAnimationSound, timeoutCalled, turnStartCue } from './gameAudio';
 import { audio } from './index';
 
 interface Input {
@@ -50,6 +50,32 @@ export function useGameAudio({ screen, match, room, notice, now }: Input): void 
     prevMode.current = mode;
     if (cue && screen === 'MATCH') audio.play(cue);
   }, [mode, screen]);
+
+  // Ritmo: batimento e música abafada sob o nível 2 do pulse, e o apito do timeout.
+  const beating = screen === 'MATCH' && heartbeatActive(match.view, mode);
+  useEffect(() => {
+    if (!beating) return;
+    audio.play('heartbeat');
+    const id = setInterval(() => audio.play('heartbeat'), HEARTBEAT_MS);
+    return () => clearInterval(id);
+  }, [beating]);
+
+  const duck = screen === 'MATCH' ? duckFor(match.view) : 1;
+  useEffect(() => {
+    audio.setDuck(duck);
+  }, [duck]);
+  useEffect(() => () => audio.setDuck(1), []);
+
+  const timeoutsLeft = match.view ? match.view.rhythm.timeouts.A + match.view.rhythm.timeouts.B : null;
+  const lastTimeouts = useRef<number | null>(null);
+  useEffect(() => {
+    if (timeoutsLeft === null) {
+      lastTimeouts.current = null;
+      return;
+    }
+    if (timeoutCalled(lastTimeouts.current, timeoutsLeft)) audio.play('timeout');
+    lastTimeouts.current = timeoutsLeft;
+  }, [timeoutsLeft]);
 
   // Erros.
   useEffect(() => {

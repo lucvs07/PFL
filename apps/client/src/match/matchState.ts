@@ -187,7 +187,7 @@ export function matchReducer(s: MatchClientState, input: MatchInput): MatchClien
       const { msg, now } = input;
       if (s.lastResultTurn !== null && msg.turnId <= s.lastResultTurn) return s;
       const pre = s.stage ? withLineups(s.stage, msg.events) : stageFromView(msg.view, null);
-      const steps = buildTimeline(msg.events);
+      const steps = buildTimeline(msg.events, s.view?.rhythm.tier ?? 0);
       const seq = s.seq + 1;
       const newer = isNewerView(msg.view, s.view);
       return {

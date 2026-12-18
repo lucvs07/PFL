@@ -1,4 +1,4 @@
-import type { GameEvent, MatchState, TeamKey } from '@pfl/engine';
+import type { GameEvent, MatchState, PulseTier, TeamKey } from '@pfl/engine';
 import { DEFAULT_CONFIG, createMatch, replay, step } from '@pfl/engine';
 import type { ReplayData } from '@pfl/protocol';
 import { narrate, type NarrationLine } from './narration';
@@ -47,10 +47,12 @@ export function buildReplay(data: ReplayData, expectedScore?: Record<TeamKey, nu
     const start = createMatch(data.teams.A, data.teams.B, data.seed);
     let state = start.state;
     let pending: GameEvent[] = [...start.events];
+    let tier: PulseTier = 0;
     const frames: ReplayFrame[] = [];
     const flush = (stage: Stage, resolved: readonly GameEvent[]) => {
-      frames.push({ index: frames.length, stage, events: pending, steps: buildTimeline(resolved), lines: narrate(pending, ctx) });
+      frames.push({ index: frames.length, stage, events: pending, steps: buildTimeline(resolved, tier), lines: narrate(pending, ctx) });
       pending = [];
+      for (const e of resolved) if (e.t === 'PULSE_TIER') tier = e.tier;
     };
 
     for (const action of data.actions) {
@@ -59,6 +61,7 @@ export function buildReplay(data: ReplayData, expectedScore?: Record<TeamKey, nu
       state = r.state;
       pending.push(...r.events);
       if (r.events.some((e) => RESOLVES.has(e.t))) flush(stageFromState(before), r.events);
+      else for (const e of r.events) if (e.t === 'PULSE_TIER') tier = e.tier;
     }
     if (pending.length > 0) flush(stageFromState(state), pending);
 

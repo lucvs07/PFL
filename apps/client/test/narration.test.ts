@@ -117,3 +117,24 @@ describe('outcomeText', () => {
     expect(outcomeText(outcome({ yards: 30, bigPlay: true }))).toBe('Jogada explosiva! Ganho de 30 jardas!');
   });
 });
+
+describe('narrate: ritmo', () => {
+  it('pulse sobe, cai e some', () => {
+    expect(texts([{ t: 'PULSE_TIER', dominant: 'A', tier: 1 }])).toEqual(['O estádio pressiona Pedreiras: pressão tática.']);
+    expect(texts([{ t: 'PULSE_TIER', dominant: 'B', tier: 2 }])).toEqual(['Caldeirão hostil contra Trovões!']);
+    expect(texts([{ t: 'PULSE_TIER', dominant: null, tier: 0 }])).toEqual(['A torcida se acalma.']);
+  });
+
+  it('zona, saída, clash e timeout', () => {
+    expect(texts([{ t: 'ZONE_ENTER', team: 'A', side: 'offense', species: 63, xFactor: 'TELEPATHIC_POCKET' }])).toEqual([
+      'Abra entrou na zona! (Telepathic Pocket)',
+    ]);
+    expect(texts([{ t: 'ZONE_EXIT', team: 'A', side: 'offense', species: 63, cause: 'TIMEOUT' }])).toEqual(['Abra saiu da zona.']);
+    expect(texts([{ t: 'ZONE_CLASH', offense: 63, defense: 66 }])).toEqual(['Choque de capitães: Abra contra Machop!']);
+    expect(texts([{ t: 'TIMEOUT_CALLED', team: 'B', remaining: 1 }])).toEqual(['Pedreiras chamou timeout (restam 1).']);
+  });
+
+  it('o momentum não gera linha', () => {
+    expect(texts([{ t: 'MOMENTUM', delta: 10, value: 10, reason: 'STREAK' }])).toEqual([]);
+  });
+});

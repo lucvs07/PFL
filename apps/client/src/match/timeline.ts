@@ -1,4 +1,4 @@
-import type { GameEvent, OffenseCategory, PlayOutcome } from '@pfl/engine';
+import type { GameEvent, OffenseCategory, PlayOutcome, PulseTier, TeamKey, XFactorId, ZoneSide } from '@pfl/engine';
 import { findCard } from '@pfl/engine';
 import { RESULT_ANIMATION_MS } from '@pfl/protocol';
 import { typeEffect, typeMultiplier, type Mult, type TypeEffect } from './effect';
@@ -24,6 +24,9 @@ export type AnimStep = Timed &
     | { kind: 'SACK'; qb: number; by: number; yards: number }
     | { kind: 'TURNOVER'; by: number }
     | { kind: 'KICK'; distance: number; good: boolean | null }
+    | { kind: 'ZONE'; team: TeamKey; side: ZoneSide; species: number; xFactor: XFactorId | null; enter: boolean }
+    | { kind: 'ZONE_CLASH'; offense: number; defense: number }
+    | { kind: 'PULSE'; dominant: TeamKey | null; tier: PulseTier }
     | { kind: 'BANNER'; text: string; tone: 'good' | 'bad' | 'info'; moment?: Moment }
   );
 
@@ -41,7 +44,7 @@ export const TOUCHDOWN_BANNER = 'TOUCHDOWN!';
 
 const D = {
   snap: 350, block: 350, clash: 550, throw: 450, run: 700, runBig: 900, tackle: 300,
-  incomplete: 450, sack: 650, turnover: 600, kick: 800, banner: 800,
+  incomplete: 450, sack: 650, turnover: 600, kick: 800, zone: 600, zoneExit: 200, pulse: 500, banner: 800,
 };
 
 const PASSES: OffenseCategory[] = ['SHORT_PASS', 'DEEP_PASS', 'PLAY_ACTION', 'SCREEN'];
@@ -63,7 +66,7 @@ function fitToBudget(steps: AnimStep[], budget: number): AnimStep[] {
  * tackle/recepção/TD). Os atores vêm da ordem de PlayOutcome.offActors/defActors: na corrida o primeiro
  * atacante é o RB; nos passes protegidos é o QB, e o segundo é o recebedor; no screen, o RB.
  */
-export function buildTimeline(events: readonly GameEvent[]): AnimStep[] {
+export function buildTimeline(events: readonly GameEvent[], tierBefore: PulseTier = 0): AnimStep[] {
   const steps: AnimStep[] = [];
   let t = 0;
   const push = (body: StepBody, duration: number) => {
@@ -73,6 +76,7 @@ export function buildTimeline(events: readonly GameEvent[]): AnimStep[] {
   const scored = events.some((e) => e.t === 'TOUCHDOWN' || (e.t === 'CONVERSION' && e.choice === 'TWO' && e.good));
   let offenseCard: string | null = null;
   let blitz = false;
+  let tier: PulseTier = tierBefore;
 
   const playSteps = (o: PlayOutcome) => {
     const card = offenseCard ? findCard(offenseCard) : undefined;
@@ -158,6 +162,19 @@ export function buildTimeline(events: readonly GameEvent[]): AnimStep[] {
         break;
       case 'MATCH_END':
         push({ kind: 'BANNER', text: 'FIM DE JOGO', tone: 'info', moment: 'END' }, D.banner);
+        break;
+      case 'ZONE_ENTER':
+        push({ kind: 'ZONE', team: e.team, side: e.side, species: e.species, xFactor: e.xFactor, enter: true }, D.zone);
+        break;
+      case 'ZONE_EXIT':
+        push({ kind: 'ZONE', team: e.team, side: e.side, species: e.species, xFactor: null, enter: false }, D.zoneExit);
+        break;
+      case 'ZONE_CLASH':
+        push({ kind: 'ZONE_CLASH', offense: e.offense, defense: e.defense }, D.zone);
+        break;
+      case 'PULSE_TIER':
+        if (e.tier >= 1 && e.tier > tier) push({ kind: 'PULSE', dominant: e.dominant, tier: e.tier }, D.pulse);
+        tier = e.tier;
         break;
       default:
         break;

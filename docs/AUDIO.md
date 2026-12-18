@@ -14,6 +14,10 @@ Os efeitos (`apps/client/src/audio/recipes.ts`) e as músicas (`apps/client/src/
 - `engine.ts` junta tudo e só inicia o áudio depois do primeiro gesto do usuário (política dos navegadores).
 - Volume de música, volume de efeitos e mudo ficam em `localStorage` (`pfl.audio.v1`).
 
+## Sons do ritmo (zona e pulse)
+
+`zone-enter` (capitão entra na zona), `zone-exit`, `zone-clash` (choque de capitães), `pulse-1` e `pulse-2` (a torcida aperta), `timeout` (apito) e `heartbeat` (batimento sob o nível 2). O batimento repete a cada 1,2 s enquanto o jogador pressionado escolhe, e a música cai para 55% (`Audio.setDuck`) nesse mesmo momento. Todos são sintetizados em `recipes.ts`.
+
 ## Como testar
 
 - `npm test` cobre cues, receitas, partituras, mixer, sequenciador, motor e controle.
