@@ -1,6 +1,17 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`partidas completas > golden: a seed 2026 produz sempre o mesmo resultado 1`] = `
+exports[`partidas completas > golden com ritmo: a seed 2026 produz sempre o mesmo resultado 1`] = `
+{
+  "actions": 306,
+  "score": {
+    "A": 7,
+    "B": 37,
+  },
+  "turnId": 82,
+}
+`;
+
+exports[`partidas completas > golden sem ritmo: a seed 2026 continua dando o resultado de antes do ritmo 1`] = `
 {
   "actions": 357,
   "score": {
